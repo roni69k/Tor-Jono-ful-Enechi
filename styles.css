@@ -1285,13 +1285,23 @@ input[type="range"]::-moz-range-thumb {
   .title-main { font-size: 0.94rem; }
   .title-sub { font-size: 0.78rem; }
   .audio-box {
-    top: 3.15rem;
-    width: min(calc(100% - 1.9rem), 248px);
-    padding: 0.36rem 0.44rem 0.82rem 0.38rem;
+    top: 3.55rem;
+    left: 0.75rem;
+    right: 0.75rem;
+    width: auto;
+    max-width: 396px;
+    margin: 0 auto;
+    padding: 0.42rem 0.56rem 0.86rem 0.46rem;
   }
-  .audio-sheet {
-    top: 6.95rem;
-    max-height: calc(100dvh - 13.5rem);
+  .audio-sheet,
+  .tune-sheet {
+    top: 7.5rem;
+    left: 0.75rem;
+    right: 0.75rem;
+    width: auto;
+    max-width: 396px;
+    margin: 0 auto;
+    max-height: calc(100dvh - 14rem);
   }
   .glass-btn { padding: 0.42rem 0.66rem; font-size: 0.76rem; }
   .hud-bottom { width: calc(100% - 1rem); max-width: 390px; }

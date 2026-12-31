@@ -11,7 +11,7 @@
     herName: 'you',
     fromName: 'always yours',
     bangla: 'তোর জন্য ফুল এনেছি',
-    note: 'Real flowers fade in a few days. So I brought you these out of light, math, and neon. Tor jonno ful enechi — whenever you want something soft that never wilts, come back here.',
+    note: 'তোর জন্য ফুল এনেছি — flowers that never fade.',
     scene: 'bouquet',
     palette: 'original',
     density: 'fine',
@@ -209,7 +209,7 @@
     }
     if (obj.sc && VALID_SCENES.includes(obj.sc)) state.scene = obj.sc;
     if (obj.pl && VALID_PALETTES.includes(obj.pl)) state.palette = obj.pl;
-    if (obj.m && typeof obj.m === 'object' && obj.m.id && ['yt', 'au', 'it'].includes(obj.m.src)) {
+    if (obj.m && typeof obj.m === 'object' && obj.m.id && ['sv', 'yt', 'au', 'it'].includes(obj.m.src)) {
       state.song = {
         src: obj.m.src,
         id: String(obj.m.id),
@@ -470,7 +470,6 @@
   const audioIgTrimLen = document.getElementById('audioIgTrimLen');
   const audioVolSlider = document.getElementById('audioVolSlider');
   const audioVolOut = document.getElementById('audioVolOut');
-  const audioBackendInput = document.getElementById('audioBackendInput');
   const audioSheetStatus = document.getElementById('audioSheetStatus');
   let musicSearchPlatform = 'all';
   let activeSeekDrag = false;
@@ -610,11 +609,11 @@
       if (cfg.lenEl) {
         const isFull = model.start <= 0.25 && (!model.hasRealDuration ? model.end >= dur - 0.5 : model.end >= dur - 0.25);
         if (model.disabled) {
-          cfg.lenEl.textContent = 'search a song to trim';
+          cfg.lenEl.textContent = '';
         } else if (isFull) {
-          cfg.lenEl.textContent = 'full song · drag brackets';
+          cfg.lenEl.textContent = 'full';
         } else {
-          cfg.lenEl.textContent = `${Math.max(1, Math.round(model.end - model.start))}s clip`;
+          cfg.lenEl.textContent = `${Math.max(1, Math.round(model.end - model.start))}s`;
         }
       }
     }
@@ -949,11 +948,9 @@
       music.setTrim(info.start, info.end, {
         seekToStart: info.which === 'left' || info.which === 'window'
       });
-      audioSheetStatus.textContent = info.trimmed ? `trimmed ${Math.round(info.rawEnd - info.rawStart)}s clip` : 'playing full song';
+      audioSheetStatus.textContent = '';
     }
   });
-
-  audioBackendInput.value = music.getBackendUrl();
 
   function renderResultRows(container, list, onPick) {
     container.innerHTML = '';
@@ -1059,34 +1056,28 @@
     if (!q) return;
     audioSheetStatus.textContent = 'searching...';
     const list = await music.search(q, musicSearchPlatform);
-    audioSheetStatus.textContent = list.length ? `found ${list.length} tracks` : 'no matches — try a YouTube link';
+    audioSheetStatus.textContent = list.length ? '' : 'no matches';
     renderResultRows(audioResults, list, (item) => {
       music.playTrack(item, { auto: false });
-      audioSheetStatus.textContent = `playing ${item.title}`;
+      audioSheetStatus.textContent = '';
     });
   });
 
   document.getElementById('audioShuffleBtn').addEventListener('click', () => {
-    const picked = music.startRandomSoothing({ auto: false });
-    audioSheetStatus.textContent = `soothing: ${picked.title}`;
+    music.startRandomSoothing({ auto: false });
+    audioSheetStatus.textContent = '';
   });
 
   audioTrimClear.addEventListener('click', () => {
     if (audioTrimmer) audioTrimmer.reset();
     music.setTrim(null, null);
-    audioSheetStatus.textContent = 'trim cleared';
+    audioSheetStatus.textContent = '';
   });
 
   audioVolSlider.addEventListener('input', () => {
     const v = Number(audioVolSlider.value);
     audioVolOut.textContent = `${v}%`;
     music.setVolume(v / 100);
-  });
-
-  document.getElementById('audioBackendSave').addEventListener('click', () => {
-    const saved = music.setBackendUrl(audioBackendInput.value);
-    audioBackendInput.value = saved;
-    audioSheetStatus.textContent = saved ? 'pixelbeats backend saved' : 'backend cleared';
   });
 
   soundToggle.addEventListener('click', () => {
@@ -1191,7 +1182,7 @@
     stripUrlHash();
     syncText();
     showReadView();
-    noteStatus.textContent = 'updated — click copy link to share';
+    noteStatus.textContent = 'updated';
     app.spawnPetalBurst(42);
   });
 
@@ -1384,7 +1375,7 @@
     shareSelectedRow.hidden = fromBouquet;
     shareFlowerPicker.hidden = !fromBouquet;
     sharePickerPrompt.textContent = fromBouquet
-      ? 'choose a flower or bouquet to send'
+      ? 'choose flower'
       : 'switch flower';
     changeShareFlowerBtn.setAttribute('aria-expanded', String(fromBouquet));
     changeShareFlowerBtn.textContent = 'change';
@@ -1443,7 +1434,7 @@
     });
     shareDraft.trimStart = cur.st != null ? cur.st : null;
     shareDraft.trimEnd = cur.en != null ? cur.en : null;
-    shareStatus.textContent = `attached ${cur.t}`;
+    shareStatus.textContent = '';
     syncShareUi();
   });
 
@@ -1458,29 +1449,29 @@
     shareTrimmer.reset();
     updateShareTrimLabel();
     shareUrlOutput.value = buildShareUrl(readShareDraftOverrides(), shareDraft.seed);
-    shareStatus.textContent = 'trim cleared';
+    shareStatus.textContent = '';
   });
 
   shareClearSongBtn.addEventListener('click', () => {
     shareDraft.song = null;
     shareDraft.trimStart = null;
     shareDraft.trimEnd = null;
-    shareStatus.textContent = 'song removed (random soothing will play)';
+    shareStatus.textContent = '';
     syncShareUi();
   });
 
   async function runShareSongSearch() {
     const q = shareSongQuery.value.trim();
     if (!q) return;
-    shareStatus.textContent = 'searching songs...';
+    shareStatus.textContent = 'searching...';
     const list = await music.search(q, 'all');
-    shareStatus.textContent = list.length ? 'tap a song to attach' : 'no matches found';
+    shareStatus.textContent = list.length ? '' : 'no matches';
     renderResultRows(shareSongResults, list, (item) => {
       shareDraft.song = item;
       shareDraft.trimStart = null;
       shareDraft.trimEnd = null;
       shareSongSearchWrap.hidden = true;
-      shareStatus.textContent = `attached ${item.title}`;
+      shareStatus.textContent = '';
       syncShareUi();
     });
   }
@@ -1500,7 +1491,7 @@
       Object.assign({}, shareDraft.song, { src: payload.src, id: payload.id, title: payload.t, artist: payload.a }),
       { start: payload.st != null ? payload.st : null, end: payload.en != null ? payload.en : null, auto: false }
     );
-    shareStatus.textContent = 'previewing clip';
+    shareStatus.textContent = '';
   });
 
   [shareHerName, shareFromName, shareBangla, shareNote].forEach((el) => {
@@ -1515,23 +1506,22 @@
     const url = buildShareUrl(readShareDraftOverrides(), shareDraft.seed);
     shareUrlOutput.value = url;
     const ok = await copyText(url);
-    shareStatus.textContent = ok ? `copied ${shareDraft.scene} link — ready to send` : 'select and copy the link above';
+    shareStatus.textContent = ok ? 'copied' : 'copy failed';
     if (ok) playChord();
   });
 
   shareNativeBtn.addEventListener('click', async () => {
     const draft = readShareDraftOverrides();
     const url = buildShareUrl(draft, shareDraft.seed);
-    const label = draft.scene === 'bouquet' ? 'a flower bouquet' : `a ${draft.scene}`;
     try {
       await navigator.share({
         title: 'Tor jonno ful enechi',
-        text: `For ${draft.herName} — I brought you ${label}.`,
+        text: `For ${draft.herName}`,
         url
       });
       shareStatus.textContent = 'shared';
     } catch (_) {
-      shareStatus.textContent = 'share canceled';
+      shareStatus.textContent = '';
     }
   });
 

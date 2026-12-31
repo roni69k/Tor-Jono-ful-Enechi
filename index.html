@@ -15,7 +15,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700;800&family=Noto+Sans+Bengali:wght@400;600&family=Noto+Sans+Devanagari:wght@400;600&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=15">
+  <link rel="stylesheet" href="styles.css?v=16">
 </head>
 
 <body data-palette="original">
@@ -66,7 +66,7 @@
         <span class="audio-poster-fallback" id="audioPosterFallback" aria-hidden="true">♫</span>
       </div>
       <div class="audio-meta">
-        <div class="audio-title" id="audioTitle">Soothing Ambient</div>
+        <div class="audio-title" id="audioTitle">music</div>
         <div class="audio-sub" id="audioSub">tap to play</div>
       </div>
       <button type="button" class="audio-icon-btn" id="audioPlayBtn" aria-label="Play or pause music">▶</button>
@@ -84,15 +84,15 @@
     <aside class="liquid-glass audio-sheet" id="audioSheet" aria-label="Search and trim music" hidden>
       <form class="audio-search-row" id="audioSearchForm">
         <input type="search" id="audioSearchInput" class="glass-input audio-search-input"
-          placeholder="Search song, artist, or paste YouTube link" aria-label="Search music">
+          placeholder="Search song or artist" aria-label="Search music">
         <button type="submit" class="glass-chip is-active">go</button>
       </form>
 
       <div class="chip-row" role="group" aria-label="Music source filter">
         <button type="button" class="glass-chip is-active" data-music-src="all" aria-pressed="true">all</button>
+        <button type="button" class="glass-chip" data-music-src="sv" aria-pressed="false">saavn</button>
         <button type="button" class="glass-chip" data-music-src="yt" aria-pressed="false">youtube</button>
         <button type="button" class="glass-chip" data-music-src="au" aria-pressed="false">audius</button>
-        <button type="button" class="glass-chip" data-music-src="it" aria-pressed="false">itunes</button>
         <button type="button" class="glass-chip" id="audioShuffleBtn">shuffle</button>
       </div>
 
@@ -121,7 +121,7 @@
         <div class="ig-trim" id="audioIgTrim" aria-label="Trim song clip"></div>
         <div class="ig-trim-meta" id="audioIgTrimMeta">
           <span id="audioIgTrimRange">0:00 — 0:00</span>
-          <span id="audioIgTrimLen">drag brackets to trim</span>
+          <span id="audioIgTrimLen"></span>
         </div>
       </div>
 
@@ -129,15 +129,6 @@
         <span class="tune-label">volume <output id="audioVolOut">72%</output></span>
         <input type="range" id="audioVolSlider" min="0" max="100" value="72" step="1">
       </label>
-
-      <details class="audio-backend-details">
-        <summary class="tune-label">pixelbeats backend (optional)</summary>
-        <div class="audio-trim-row audio-backend-row">
-          <input type="url" id="audioBackendInput" class="glass-input audio-search-input"
-            placeholder="https://your-pixelbeats-api.onrender.com" aria-label="PixelBeats backend URL">
-          <button type="button" class="glass-chip" id="audioBackendSave">save</button>
-        </div>
-      </details>
 
       <p class="glass-status" id="audioSheetStatus" aria-live="polite"></p>
     </aside>
@@ -231,8 +222,7 @@
       </div>
 
       <div id="noteReadView">
-        <p class="note-body" id="noteBody">Real flowers fade in a few days. So I brought you these out of light, math,
-          and neon. Tor jonno ful enechi — whenever you want something soft that never wilts, come back here.</p>
+        <p class="note-body" id="noteBody">তোর জন্য ফুল এনেছি — flowers that never fade.</p>
         <p class="note-sign" id="noteSign">— always yours</p>
 
         <div class="dialog-actions">
@@ -286,7 +276,7 @@
         </div>
 
         <div class="share-picker" id="shareFlowerPicker">
-          <span class="share-label" id="sharePickerPrompt">choose a flower or bouquet to send</span>
+          <span class="share-label" id="sharePickerPrompt">choose flower</span>
           <div class="chip-row" role="group" aria-label="Choose flower to share">
             <button type="button" class="glass-chip is-active" data-share-scene="bouquet" aria-pressed="true">bouquet</button>
             <button type="button" class="glass-chip" data-share-scene="rose" aria-pressed="false">rose</button>
@@ -329,12 +319,12 @@
         <label class="field">
           <span>custom message</span>
           <textarea id="shareNote" class="glass-input glass-textarea" rows="3" maxlength="500"
-            placeholder="English, हिन्दी, বাংলা, numbers, symbols, emoji..."></textarea>
+            placeholder="Write a message..."></textarea>
         </label>
 
         <div class="share-song-box">
           <div class="share-song-head">
-            <span class="share-label">song (optional)</span>
+            <span class="share-label">song</span>
             <div class="chip-row">
               <button type="button" class="glass-chip" id="shareUsePlayingBtn">use playing</button>
               <button type="button" class="glass-chip" id="shareToggleSongSearch">pick song</button>
@@ -365,14 +355,14 @@
             <div class="ig-trim" id="shareIgTrim" aria-label="Trim shared song clip"></div>
             <div class="ig-trim-meta" id="shareIgTrimMeta">
               <span id="shareIgTrimRange">0:00 — 0:00</span>
-              <span id="shareIgTrimLen">drag brackets to trim</span>
+              <span id="shareIgTrimLen"></span>
             </div>
           </div>
 
           <div class="share-song-search" id="shareSongSearchWrap" hidden>
             <div class="audio-search-row">
               <input type="search" id="shareSongQuery" class="glass-input audio-search-input"
-                placeholder="Search song or paste YouTube link" aria-label="Search song to share">
+                placeholder="Search song or artist" aria-label="Search song to share">
               <button type="button" class="glass-chip is-active" id="shareSongGoBtn">go</button>
             </div>
             <div class="audio-results audio-results--compact" id="shareSongResults" role="list"></div>
@@ -387,7 +377,7 @@
 
       <div class="dialog-actions">
         <button type="button" class="glass-chip is-active" id="shareCopyBtn">copy link</button>
-        <button type="button" class="glass-chip" id="shareNativeBtn" hidden>send via...</button>
+        <button type="button" class="glass-chip" id="shareNativeBtn" hidden>share...</button>
         <button type="button" class="glass-chip" id="sharePreviewBtn">preview</button>
       </div>
       <p class="glass-status" id="shareStatus" aria-live="polite"></p>
@@ -395,11 +385,11 @@
   </dialog>
 
   <script defer src="lib/three.min.js"></script>
-  <script defer src="flowers.js?v=15"></script>
-  <script defer src="butterflies.js?v=15"></script>
-  <script defer src="music.js?v=15"></script>
-  <script defer src="ascii-webgl.js?v=15"></script>
-  <script defer src="app.js?v=15"></script>
+  <script defer src="flowers.js?v=16"></script>
+  <script defer src="butterflies.js?v=16"></script>
+  <script defer src="music.js?v=16"></script>
+  <script defer src="ascii-webgl.js?v=16"></script>
+  <script defer src="app.js?v=16"></script>
 </body>
 
 </html>

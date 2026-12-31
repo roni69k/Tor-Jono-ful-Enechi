@@ -10,9 +10,45 @@
 
   const AUDIUS_APP = 'torjonnofulenechi';
   const AUDIUS_API = 'https://api.audius.co/v1';
-  const PIPED_SEARCH_APIS = ['https://api.piped.private.coffee'];
+  const SAAVN_API = 'https://saavn.sumit.co/api';
+  const PIPED_SEARCH_APIS = [
+    'https://pipedapi.ducks.party',
+    'https://api.piped.private.coffee'
+  ];
   const ITUNES_API = 'https://itunes.apple.com';
   const BACKEND_STORE_KEY = 'tjfe_pb_api';
+
+  function decodeEntities(str) {
+    if (typeof str !== 'string' || !str.includes('&')) return str || '';
+    return str
+      .replace(/&quot;/g, '"')
+      .replace(/&#0?39;|&apos;/g, "'")
+      .replace(/&amp;/g, '&')
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>');
+  }
+
+  function pickSaavnArt(images) {
+    if (!Array.isArray(images) || !images.length) return '';
+    const best = images.find((i) => i && i.quality === '500x500') || images[images.length - 1];
+    return safeHttpsUrl((best && best.url) || '');
+  }
+
+  function pickSaavnStream(urls) {
+    if (!Array.isArray(urls) || !urls.length) return '';
+    const best = urls.find((u) => u && u.quality === '320kbps')
+      || urls.find((u) => u && u.quality === '160kbps')
+      || urls[urls.length - 1];
+    return safeHttpsUrl((best && best.url) || '');
+  }
+
+  function formatSaavnArtists(s) {
+    const prim = s && s.artists && Array.isArray(s.artists.primary)
+      ? s.artists.primary.map((a) => decodeEntities(a && a.name)).filter(Boolean)
+      : [];
+    if (prim.length) return prim.join(', ');
+    return decodeEntities((s && s.primaryArtists) || '') || 'JioSaavn';
+  }
 
   const SOOTHING_TRACKS = [
     {
@@ -151,6 +187,7 @@
   }
 
   function sourceLabel(src) {
+    if (src === 'sv') return 'JS';
     if (src === 'yt') return 'YT';
     if (src === 'au') return 'AU';
     if (src === 'it') return 'iT';
@@ -178,12 +215,11 @@
         if (saved) this.backendUrl = this._cleanBackend(saved);
       } catch (_) {}
 
-      // Hidden HTML5 audio element for Audius, iTunes, and PixelBeats proxy streams
+      // Hidden HTML5 audio element for JioSaavn, Audius, and PixelBeats proxy streams
       this.audio = document.createElement('audio');
       this.audio.preload = 'none';
       this.audio.loop = true;
       this.audio.playsInline = true;
-      this.audio.crossOrigin = 'anonymous';
       this.audio.style.display = 'none';
       document.body.appendChild(this.audio);
 
@@ -293,7 +329,7 @@
         if (this.ytActive || !this.track || this.track.src === 'ambient') return;
         this.loading = false;
         this.playing = false;
-        this.statusText = 'stream unavailable — try another source';
+        this.statusText = 'unavailable';
         this._emit();
       });
     }
@@ -499,7 +535,7 @@
                 if (!this.ytActive) return;
                 this.loading = false;
                 this.playing = false;
-                this.statusText = 'video restricted — try another track';
+                this.statusText = 'unavailable';
                 this._emit();
               }
             }
@@ -582,15 +618,40 @@
       }
 
       const tasks = [];
+      const wantKaraoke = /karaoke|instrumental/i.test(q);
 
-      // 1) Configured PixelBeats FastAPI backend (YouTube Music InnerTube)
+      // 1) JioSaavn (full 320kbps/160kbps MP4 audio, Hindi/Bengali/Bollywood catalog, 500x500 art)
+      if (mode === 'all' || mode === 'sv') {
+        tasks.push(
+          fetchJson(`${SAAVN_API}/search/songs?query=${encodeURIComponent(q)}&limit=8`, 4000)
+            .then((data) => {
+              const raw = (data && data.data && Array.isArray(data.data.results)) ? data.data.results : [];
+              const mapped = raw.map((s) => ({
+                src: 'sv',
+                id: String(s.id || ''),
+                title: decodeEntities(s.name || 'Untitled'),
+                artist: formatSaavnArtists(s),
+                duration: Number(s.duration) > 0 ? Number(s.duration) : 0,
+                art: pickSaavnArt(s.image),
+                streamUrl: pickSaavnStream(s.downloadUrl)
+              })).filter((t) => t.id && t.streamUrl);
+              const primary = wantKaraoke
+                ? mapped
+                : mapped.filter((t) => !/karaoke/i.test(t.title));
+              return (primary.length ? primary : []).slice(0, 6);
+            })
+            .catch(() => [])
+        );
+      }
+
+      // 2) Configured PixelBeats FastAPI backend OR public Piped mirrors (YouTube full songs)
       if (this.backendUrl && (mode === 'all' || mode === 'yt')) {
         tasks.push(
-          fetchJson(`${this.backendUrl}/api/search?q=${encodeURIComponent(q)}`, 6000)
+          fetchJson(`${this.backendUrl}/api/search?q=${encodeURIComponent(q)}`, 4000)
             .then((list) => (Array.isArray(list) ? list : []).slice(0, 6).map((item) => ({
               src: 'yt',
               id: item.videoId,
-              title: item.title || 'Unknown Title',
+              title: item.title || 'Untitled',
               artist: item.artist || 'YouTube Music',
               duration: parseTime(item.duration) || 0,
               art: safeHttpsUrl(item.thumbnail) || `https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg`
@@ -598,29 +659,32 @@
             .catch(() => [])
         );
       } else if (mode === 'all' || mode === 'yt') {
-        // 2) Public Piped search mirror (YouTube songs + posters; plays via YouTube IFrame API)
-        tasks.push(
-          fetchJson(`${PIPED_SEARCH_APIS[0]}/search?q=${encodeURIComponent(q)}&filter=music_songs`, 5500)
-            .then((data) => (data.items || []).slice(0, 6).map((item) => {
-              const id = extractYouTubeId(item.url || '');
-              if (!id) return null;
-              return {
-                src: 'yt',
-                id,
-                title: item.title || 'Unknown Title',
-                artist: item.uploaderName || 'YouTube',
-                duration: Number(item.duration) > 0 ? Number(item.duration) : 0,
-                art: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`
-              };
-            }).filter(Boolean))
-            .catch(() => [])
+        const ytCalls = PIPED_SEARCH_APIS.map((base) =>
+          fetchJson(`${base}/search?q=${encodeURIComponent(q)}&filter=music_songs`, 3500)
+            .then((data) => {
+              const items = (data && Array.isArray(data.items) ? data.items : []).slice(0, 6).map((item) => {
+                const id = extractYouTubeId(item.url || '');
+                if (!id) return null;
+                return {
+                  src: 'yt',
+                  id,
+                  title: decodeEntities(item.title || 'Untitled'),
+                  artist: decodeEntities(item.uploaderName || 'YouTube'),
+                  duration: Number(item.duration) > 0 ? Number(item.duration) : 0,
+                  art: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`
+                };
+              }).filter(Boolean);
+              if (!items.length) throw new Error('empty');
+              return items;
+            })
         );
+        tasks.push(Promise.any(ytCalls).catch(() => []));
       }
 
       // 3) Audius (full-length MP3, zero CORS, real artwork)
       if (mode === 'all' || mode === 'au') {
         tasks.push(
-          fetchJson(`${AUDIUS_API}/tracks/search?query=${encodeURIComponent(q)}&app_name=${AUDIUS_APP}`, 5500)
+          fetchJson(`${AUDIUS_API}/tracks/search?query=${encodeURIComponent(q)}&app_name=${AUDIUS_APP}`, 4000)
             .then((data) => (data.data || []).slice(0, 6).map((t) => ({
               src: 'au',
               id: String(t.id),
@@ -629,23 +693,6 @@
               duration: Number(t.duration) || 0,
               art: safeHttpsUrl((t.artwork && (t.artwork['480x480'] || t.artwork['150x150'])) || '')
             })))
-            .catch(() => [])
-        );
-      }
-
-      // 4) iTunes Search (massive Bollywood/Bengali/English catalog + high-res posters + 30s M4A preview)
-      if (mode === 'all' || mode === 'it') {
-        tasks.push(
-          fetchJson(`${ITUNES_API}/search?term=${encodeURIComponent(q)}&entity=song&limit=6`, 5500)
-            .then((data) => (data.results || []).map((s) => ({
-              src: 'it',
-              id: String(s.trackId),
-              title: s.trackName || 'Unknown',
-              artist: s.artistName || 'iTunes',
-              duration: s.previewUrl ? 30 : (s.trackTimeMillis ? Math.round(s.trackTimeMillis / 1000) : 0),
-              art: safeHttpsUrl((s.artworkUrl100 || '').replace('100x100bb', '400x400bb')),
-              previewUrl: safeHttpsUrl(s.previewUrl || '')
-            })).filter((t) => !!t.previewUrl))
             .catch(() => [])
         );
       }
@@ -670,7 +717,19 @@
 
     /* ---- Lookup & Play Track ---- */
     async _hydrateTrackMetadata(track) {
-      if (track.src === 'it' && (!track.previewUrl || !track.art)) {
+      if (track.src === 'sv' && (!track.streamUrl || !track.art || !track.duration)) {
+        try {
+          const data = await fetchJson(`${SAAVN_API}/songs/${encodeURIComponent(track.id)}`, 6000);
+          const s = data && Array.isArray(data.data) && data.data[0];
+          if (s) {
+            if (!track.title && s.name) track.title = decodeEntities(s.name);
+            if (!track.artist) track.artist = formatSaavnArtists(s);
+            track.streamUrl = pickSaavnStream(s.downloadUrl) || track.streamUrl || '';
+            track.art = pickSaavnArt(s.image) || track.art || '';
+            track.duration = Number(s.duration) || track.duration || 0;
+          }
+        } catch (_) {}
+      } else if (track.src === 'it' && (!track.previewUrl || !track.art)) {
         try {
           const data = await fetchJson(`${ITUNES_API}/lookup?id=${encodeURIComponent(track.id)}`, 5500);
           const s = data.results && data.results[0];
@@ -721,13 +780,25 @@
       this.playing = false;
       this.needsTap = false;
       this.pendingAutoPlay = false;
-      this.statusText = 'loading song...';
+      this.statusText = 'loading...';
       this._emit();
 
       await this._hydrateTrackMetadata(track);
       this._emit();
 
       const cacheKey = `${track.src}:${track.id}`;
+
+      // 0) JioSaavn full-length 320kbps/160kbps MP4 stream
+      if (track.src === 'sv') {
+        if (!track.streamUrl) {
+          this.loading = false;
+          this.statusText = 'unavailable';
+          this._emit();
+          return;
+        }
+        this._playHtmlAudio(track.streamUrl, tryAuto);
+        return;
+      }
 
       // A) Audius full-length MP3 stream
       if (track.src === 'au') {
@@ -795,7 +866,7 @@
         } catch (_) {
           this.ytActive = false;
           this.loading = false;
-          this.statusText = 'could not load YouTube player';
+          this.statusText = 'player error';
           this._emit();
         }
       }
@@ -820,7 +891,7 @@
           this.playing = false;
           this.needsTap = true;
           this.pendingAutoPlay = true;
-          this.statusText = tryAuto ? 'tap to play' : 'tap play to start';
+          this.statusText = 'tap to play';
           this._emit();
         });
       }
@@ -923,7 +994,7 @@
           this._enforceTrimOnAudio(false);
           this._emit();
         }).catch(() => {
-          this.statusText = 'tap play to start';
+          this.statusText = 'tap to play';
           this._emit();
         });
       }
