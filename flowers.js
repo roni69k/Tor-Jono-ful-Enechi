@@ -1152,23 +1152,26 @@
       pivot.position.set(0, WAIST_Y, 0);
       root.add(pivot);
 
-      // Build stem bottom -> top so TubeGeometry.setDrawRange sprouts organically upward
+      // Full stems are already present from frame 1 (no sprouting out of empty space!)
       const curve = new THREE.CatmullRomCurve3([
         new THREE.Vector3(b.bot[0], b.bot[1] - WAIST_Y, b.bot[2]),
         new THREE.Vector3(b.top[0] * 0.2, -0.75 - WAIST_Y, b.top[2] * 0.2),
         new THREE.Vector3(b.top[0], b.top[1] - WAIST_Y, b.top[2])
       ]);
       const stem = makeGrowableTube(curve, 22, 0.048, 7, stemMat);
+      stem.setGrow(1);
       pivot.add(stem.mesh);
 
       const flower = b.type === 'rose'
         ? createRose({ scale: b.scale, petalCount: b.petalCount, texKey: b.key, baseHex: b.base, midHex: b.mid, tipHex: b.tip })
         : createSakura({ scale: b.scale });
-      flower.group.position.set(b.pos[0], b.pos[1] - WAIST_Y, b.pos[2]);
+      const finalPos = new THREE.Vector3(b.pos[0], b.pos[1] - WAIST_Y, b.pos[2]);
+      const budPos = new THREE.Vector3(b.top[0], b.top[1] - WAIST_Y + (b.type === 'rose' ? 0.03 : 0.0), b.top[2]);
+      flower.group.position.copy(finalPos);
       flower.group.rotation.set(b.rot[0], b.rot[1], b.rot[2]);
       pivot.add(flower.group);
 
-      // Horizontal tangent axis that tilts this stem+blossom outward when loose, inward when ribbon ties
+      // Horizontal tangent axis that gently tilts each stem+blossom outward before ribbon ties
       const radial = new THREE.Vector3(b.top[0], 0, b.top[2]);
       const axis = radial.lengthSq() > 0.001
         ? new THREE.Vector3().crossVectors(upVec, radial.normalize()).normalize()
@@ -1177,33 +1180,39 @@
       stemUnits.push({
         pivot,
         axis,
-        splay: b.splay,
+        splay: b.splay * 0.45,
         stem,
         flower,
+        budPos,
+        finalPos,
         targetScale: b.scale,
         targetRotX: b.rot[0],
-        stemDelay: b.stemDelay,
-        bloomDelay: b.bloomDelay
+        // Stagger gently so hero rose leads, outer roses & sakura follow organically
+        bloomOffset: b.type === 'rose' ? (b.bloomDelay - 0.23) * 0.9 : 0.1 + (b.bloomDelay - 0.39) * 1.1
       });
     });
 
-    // Growing collar leaves that sprout & unfurl around the stems before the flowers open
+    // Growing collar leaves placed relative to waist so they gather slightly with the ribbon
+    const leavesGroup = new THREE.Group();
+    leavesGroup.position.set(0, WAIST_Y, 0);
+    root.add(leavesGroup);
     const collarLeaves = [];
     for (let i = 0; i < 10; i++) {
       const a = (i / 10) * Math.PI * 2;
       const lg = new THREE.Group();
-      lg.position.set(Math.cos(a) * 0.36, -0.18, Math.sin(a) * 0.36);
+      lg.position.set(Math.cos(a) * 0.36, -0.18 - WAIST_Y, Math.sin(a) * 0.36);
       lg.rotation.set(0.32, a + Math.PI / 2, 0);
       lg.add(new THREE.Mesh(leafGeo, leafMat));
-      root.add(lg);
+      leavesGroup.add(lg);
       collarLeaves.push({
         obj: lg,
-        delay: 0.14 + (i % 5) * 0.032 + (i >= 5 ? 0.025 : 0),
+        angle: a,
+        delay: 0.1 + (i % 5) * 0.032 + (i >= 5 ? 0.02 : 0),
         targetScale: 0.95
       });
     }
 
-    // Gold satin ribbon: wraps from back around both sides -> knot cinches -> bow loops draw -> tails cascade
+    // Gold satin ribbon: arrives & sweeps tightly around waist BEFORE full bloom -> knots -> loops -> tails
     const ribbonGroup = new THREE.Group();
     ribbonGroup.position.set(0, WAIST_Y, 0);
     const goldMat = new THREE.MeshStandardMaterial({ color: 0xe6b43a, emissive: 0x5c3c00, emissiveIntensity: 0.18, roughness: 0.35, metalness: 0.55 });
@@ -1249,87 +1258,83 @@
     ribbonGroup.add(knot);
     root.add(ribbonGroup);
 
-    const easeOutCubic = (x) => 1 - Math.pow(1 - x, 3);
-    const easeInOutCubic = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
-    const easeOutBack = (x) => {
-      const c1 = 1.70158;
-      const c3 = c1 + 1;
-      return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
-    };
+    const smoothSine = (x) => 0.5 - 0.5 * Math.cos(Math.PI * x);
+    const easeOutQuad = (x) => 1 - (1 - x) * (1 - x);
 
     root.position.y = 0.08;
     return {
       group: root,
-      duration: 4.8,
+      duration: 5.2,
       defaultPhi: 1.4,
       setProgress(t) {
         const p = clamp(t, 0, 1);
 
-        // Stage 4 timing shared with stems: bouquet cinches tightly as the gold collar wraps around the waist
-        const gatherT = clamp((p - 0.55) / 0.21, 0, 1);
-        const gatherEase = easeInOutCubic(gatherT);
+        // Stems gently gather tighter as the ribbon wraps around (t = 0.44 -> 0.64)
+        const gatherT = clamp((p - 0.44) / 0.2, 0, 1);
+        const gatherEase = smoothSine(gatherT);
 
-        // Stage 1 (stems sprout upward) + Stage 3 (buds swell & bloom petal-by-petal) + gather
+        // 1) Flowers are ALREADY present from t=0 as tight buds, then grow & bloom continuously all the way to t=1.0
         for (let i = 0; i < stemUnits.length; i++) {
           const u = stemUnits[i];
-          const stemT = clamp((p - u.stemDelay) / 0.24, 0, 1);
-          u.stem.setGrow(easeOutCubic(stemT));
+          u.stem.setGrow(1);
 
-          // Gather stems + flowers together around the ribbon waist without detaching
           if (u.splay > 0) {
             u.pivot.quaternion.setFromAxisAngle(u.axis, u.splay * (1 - gatherEase));
           }
 
-          // Bud emerges as stem reaches the top, swells, then unfolds petal-by-petal
-          const budT = clamp((p - u.bloomDelay) / 0.14, 0, 1);
-          const openT = clamp((p - (u.bloomDelay + 0.05)) / 0.26, 0, 1);
-          if (budT <= 0.002) {
-            u.flower.group.visible = false;
-          } else {
-            u.flower.group.visible = true;
-            const budScale = lerp(0.08, 1.0, easeOutBack(budT)) * u.targetScale;
-            u.flower.group.scale.setScalar(budScale);
-            u.flower.group.rotation.x = lerp(u.targetRotX * 0.4, u.targetRotX, easeOutCubic(openT));
-            u.flower.setBloom(easeOutCubic(openT));
-          }
+          // Continuous botanical growth & petal-by-petal bloom (no abrupt popping, visibly still opening during ribbon tie!)
+          const flowerT = clamp((p - u.bloomOffset) / (1.0 - u.bloomOffset), 0, 1);
+          const growEase = smoothSine(flowerT);
+          const bloomEase = Math.pow(smoothSine(flowerT), 1.45);
+
+          u.flower.group.visible = true;
+          u.flower.group.position.lerpVectors(u.budPos, u.finalPos, growEase);
+          u.flower.group.scale.setScalar(lerp(0.54, 1.0, growEase) * u.targetScale);
+          u.flower.group.rotation.x = lerp(u.targetRotX * 0.55, u.targetRotX, bloomEase);
+          u.flower.setBloom(bloomEase);
         }
 
-        // Stage 2: Collar leaves sprout outward & unfurl from folded buds
+        // 2) Leaves sprout right from the stem cluster & unfurl alongside the flowers (t = 0.10 -> 0.78)
+        leavesGroup.scale.set(lerp(1.08, 1.0, gatherEase), 1.0, lerp(1.08, 1.0, gatherEase));
         for (let i = 0; i < collarLeaves.length; i++) {
           const lf = collarLeaves[i];
-          const lt = clamp((p - lf.delay) / 0.24, 0, 1);
-          if (lt <= 0.002) {
+          const lt = clamp((p - lf.delay) / 0.56, 0, 1);
+          if (lt <= 0.015) {
             lf.obj.visible = false;
           } else {
+            const le = smoothSine(lt);
+            const r = lerp(0.14, 0.36, le);
             lf.obj.visible = true;
-            const le = easeOutCubic(lt);
-            lf.obj.scale.setScalar(lerp(0.04, lf.targetScale, le));
+            lf.obj.position.set(Math.cos(lf.angle) * r, lerp(-0.34, -0.18, le) - WAIST_Y, Math.sin(lf.angle) * r);
+            lf.obj.scale.setScalar(lerp(0.05, lf.targetScale, le));
             lf.obj.rotation.x = lerp(-0.82, 0.32, le);
           }
         }
 
-        // Stage 4a: Gold ribbon collar sweeps symmetrically from back -> front knot
-        const collarT = clamp((p - 0.56) / 0.17, 0, 1);
-        const collarEase = easeInOutCubic(collarT);
+        // 3) Before full bloom (~55-75% bloomed), ribbon sweeps in from back/sides & cinches around stems
+        const collarT = clamp((p - 0.44) / 0.18, 0, 1);
+        const collarEase = smoothSine(collarT);
+        const cinch = lerp(1.26, 1.0, collarEase);
+        ribbonGroup.scale.set(cinch, 1.0, cinch);
         for (let i = 0; i < collarParts.length; i++) collarParts[i].setGrow(collarEase);
 
-        // Stage 4b: Central knot cinches tight with subtle elastic pop
-        const knotT = clamp((p - 0.71) / 0.09, 0, 1);
+        // 4) Central gold knot ties smoothly at the front (t = 0.58 -> 0.67)
+        const knotT = clamp((p - 0.58) / 0.09, 0, 1);
         if (knotT <= 0.002) {
           knot.visible = false;
         } else {
           knot.visible = true;
-          knot.scale.setScalar(Math.max(0.01, easeOutBack(knotT)));
+          knot.scale.setScalar(Math.max(0.01, smoothSine(knotT)));
         }
 
-        // Stage 4c: Bow loops draw gracefully outward from the knot
-        const loopT = clamp((p - 0.76) / 0.14, 0, 1);
-        const loopEase = easeOutCubic(loopT);
+        // 5) Bow loops pull open smoothly from the knot (t = 0.64 -> 0.79)
+        const loopT = clamp((p - 0.64) / 0.15, 0, 1);
+        const loopEase = smoothSine(loopT);
         for (let i = 0; i < bowLoops.length; i++) bowLoops[i].setGrow(loopEase);
 
-        // Stage 4d: Satin tails unfurl downward to finish the bouquet
-        const tailT = clamp((p - 0.84) / 0.16, 0, 1);
-        const tailEase = easeOutCubic(tailT);
+        // 6) Flowing satin tails drape downward (t = 0.71 -> 0.87) while flowers finish opening to 100%
+        const tailT = clamp((p - 0.71) / 0.16, 0, 1);
+        const tailEase = smoothSine(tailT);
         for (let i = 0; i < ribbonTails.length; i++) ribbonTails[i].setGrow(tailEase);
       }
     };

@@ -6,7 +6,7 @@ A full-screen **Three.js 3D glowing neon flowers** experience piped live through
 
 ## Flowers (Pure 3D Geometry — Zero Images)
 
-- **`bouquet`** — 9-blossom 3D dome bouquet (hero rose, 4 surrounding roses, 4 sakura blossoms, 9 curved stems, 10 leaf collar, gold satin ribbon bow & tails) with a **choreographed `assemble` animation** (stems sprout upward, leaves unfurl, buds swell & bloom petal-by-petal, then the bouquet gathers as the gold ribbon wraps, knots, ties its bow, and drops its tails).
+- **`bouquet`** — 9-blossom 3D dome bouquet (hero rose, 4 surrounding roses, 4 sakura blossoms, 9 curved stems, 10 leaf collar, gold satin ribbon bow & tails) with a **5.2s bouquet timelapse `assemble` animation** (all buds & stems start in place, flowers grow & bloom petal-by-petal, leaves grow alongside them, and before full bloom the gold ribbon cinches around the waist, knots, ties its bow, and drapes its tails as the blossoms finish opening).
 - **`rose`** — single articulated 34-petal velvet rose with urn-shaped rose hip, calyx, thorns, 3-leaflet serrated sprigs, and **hinged petal-by-petal `bloom` animation**.
 - **`sakura`** — hovering 3D spray of 9 five-petal notched cherry blossoms with golden-tipped stamens (flowers only, no tree).
 - **`lotus`** — 3-tier sacred water lotus with golden seed pod and glowing emerald ripple rings.
