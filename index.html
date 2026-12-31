@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="Tor jonno ful enechi — Three.js 3D glowing neon flowers rendered through a live GLSL ASCII shader.">
+  <meta name="theme-color" content="#040208">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23040208'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='monospace' font-size='18' fill='%23ff5aa5'%3E*%3C/text%3E%3C/svg%3E">
+  <title>Tor jonno ful enechi</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700;800&family=Noto+Sans+Bengali:wght@400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body data-palette="original">
+  <main class="stage">
+    <canvas
+      id="glCanvas"
+      class="gl-canvas"
+      role="img"
+      aria-label="Interactive Three.js 3D glowing neon flowers rendered in real-time ASCII. Drag 360 degrees to orbit, scroll to zoom, click to scatter petals."
+    ></canvas>
+    <canvas id="trackerCanvas" class="tracker-canvas" aria-hidden="true"></canvas>
+
+    <noscript>
+      <div class="noscript-card liquid-glass">
+        <pre>
+        .::.   .::.
+      .:@@@@:.@@@@:.
+      ::@@@@**@@@@::
+       '::@@##@@::'
+          \\||//
+            ||
+        </pre>
+        <p>Tor jonno ful enechi — enable JavaScript for the 3D neon ASCII flowers.</p>
+      </div>
+    </noscript>
+
+    <!-- Whisper-quiet minimal title + frosted liquid glass top capsule -->
+    <header class="hud-top">
+      <div class="title-mark">
+        <p class="title-for" id="heroFor" hidden></p>
+        <h1 class="title-main">Tor jonno ful enechi</h1>
+        <p class="title-sub" id="heroBangla" lang="bn">তোর জন্য ফুল এনেছি</p>
+      </div>
+
+      <div class="liquid-glass top-capsule" role="toolbar" aria-label="Note, sound, and visual options">
+        <button type="button" class="glass-btn" id="openNoteBtn" aria-haspopup="dialog">note</button>
+        <span class="glass-sep" aria-hidden="true"></span>
+        <button type="button" class="glass-btn" id="soundToggle" aria-pressed="false" aria-label="Toggle music box chimes">
+          <span id="soundLabel">sound</span>
+        </button>
+        <span class="glass-sep" aria-hidden="true"></span>
+        <button type="button" class="glass-btn" id="tuneToggle" aria-expanded="false" aria-controls="tuneSheet">tune</button>
+      </div>
+    </header>
+
+    <!-- Collapsed-by-default transparent liquid glass tune popover -->
+    <aside class="liquid-glass tune-sheet" id="tuneSheet" aria-label="Customize shader" hidden>
+      <div class="tune-row">
+        <span class="tune-label">glow color</span>
+        <div class="chip-row" role="group" aria-label="Color palette">
+          <button type="button" class="glass-chip is-active" data-palette-btn="original" aria-pressed="true"><span class="dot dot--original" aria-hidden="true"></span>true</button>
+          <button type="button" class="glass-chip" data-palette-btn="rose" aria-pressed="false"><span class="dot dot--rose" aria-hidden="true"></span>rose</button>
+          <button type="button" class="glass-chip" data-palette-btn="cyan" aria-pressed="false"><span class="dot dot--cyan" aria-hidden="true"></span>ice</button>
+          <button type="button" class="glass-chip" data-palette-btn="sunset" aria-pressed="false"><span class="dot dot--sunset" aria-hidden="true"></span>coral</button>
+          <button type="button" class="glass-chip" data-palette-btn="prism" aria-pressed="false"><span class="dot dot--prism" aria-hidden="true"></span>prism</button>
+        </div>
+      </div>
+
+      <div class="tune-row">
+        <span class="tune-label">ascii size</span>
+        <div class="chip-row" role="group" aria-label="ASCII cell size">
+          <button type="button" class="glass-chip is-active" data-density="fine" aria-pressed="true">fine</button>
+          <button type="button" class="glass-chip" data-density="med" aria-pressed="false">med</button>
+          <button type="button" class="glass-chip" data-density="bold" aria-pressed="false">bold</button>
+        </div>
+      </div>
+
+      <label class="tune-slider">
+        <span class="tune-label">neon bloom <output id="glowOut">78%</output></span>
+        <input type="range" id="glowSlider" min="0" max="140" value="78" step="1">
+      </label>
+
+      <div class="tune-row">
+        <span class="tune-label">glyphs</span>
+        <div class="chip-row" role="group" aria-label="Character set">
+          <button type="button" class="glass-chip is-active" data-charset="classic" aria-pressed="true">ascii</button>
+          <button type="button" class="glass-chip" data-charset="blocks" aria-pressed="false">blocks</button>
+          <button type="button" class="glass-chip" data-charset="binary" aria-pressed="false">0/1</button>
+        </div>
+      </div>
+
+      <div class="tune-footer">
+        <button type="button" class="glass-chip is-active" id="butterfliesToggle" aria-pressed="true">butterflies</button>
+        <button type="button" class="glass-chip is-active" id="trackerToggle" aria-pressed="true">tracker</button>
+        <button type="button" class="glass-chip" id="rawToggle" aria-pressed="false">raw 3d</button>
+        <button type="button" class="glass-chip" id="scanToggle" aria-pressed="false">scanlines</button>
+        <button type="button" class="glass-chip" id="resetViewBtn">reset</button>
+        <button type="button" class="glass-chip" id="savePngBtn">save png</button>
+      </div>
+      <p class="glass-status" id="tuneStatus" aria-live="polite"></p>
+    </aside>
+
+    <!-- Floating Transparent Liquid Glass Bottom Dock -->
+    <nav class="hud-bottom" aria-label="Choose flowers">
+      <div class="liquid-glass dock-capsule">
+        <button type="button" class="glass-btn is-active" data-scene="bouquet" aria-pressed="true">bouquet</button>
+        <button type="button" class="glass-btn" data-scene="rose" aria-pressed="false">rose</button>
+        <button type="button" class="glass-btn" data-scene="sakura" aria-pressed="false">sakura</button>
+        <button type="button" class="glass-btn" data-scene="lotus" aria-pressed="false">lotus</button>
+        <button type="button" class="glass-btn" data-scene="lily" aria-pressed="false">lily</button>
+        <span class="glass-sep" aria-hidden="true"></span>
+        <button type="button" class="glass-btn" id="replayBtn">assemble</button>
+        <button type="button" class="glass-btn glass-btn--accent" id="burstBtn">petals</button>
+      </div>
+    </nav>
+  </main>
+
+  <!-- Liquid Glass Note & Personalize Dialog -->
+  <dialog class="glass-dialog" id="noteDialog" aria-labelledby="noteGreeting">
+    <div class="liquid-glass dialog-panel">
+      <div class="dialog-head">
+        <h2 class="dialog-title" id="noteGreeting">for you</h2>
+        <button type="button" class="glass-chip" id="closeNoteBtn" aria-label="Close note">close</button>
+      </div>
+
+      <div id="noteReadView">
+        <p class="note-body" id="noteBody">Real flowers fade in a few days. So I brought you these out of light, math, and neon. Tor jonno ful enechi — whenever you want something soft that never wilts, come back here.</p>
+        <p class="note-sign" id="noteSign">— always yours</p>
+
+        <div class="dialog-actions">
+          <button type="button" class="glass-chip" id="editNoteBtn">personalize</button>
+          <button type="button" class="glass-chip" id="copyLinkBtn">copy link</button>
+          <button type="button" class="glass-chip" id="dialogSaveBtn">save png</button>
+        </div>
+        <p class="glass-status" id="noteStatus" aria-live="polite"></p>
+      </div>
+
+      <form id="editNoteForm" hidden>
+        <div class="field-stack">
+          <label class="field">
+            <span>her name</span>
+            <input type="text" id="inputHerName" class="glass-input" maxlength="32" placeholder="you">
+          </label>
+          <label class="field">
+            <span>your name</span>
+            <input type="text" id="inputFromName" class="glass-input" maxlength="32" placeholder="always yours">
+          </label>
+          <label class="field">
+            <span>subtitle</span>
+            <input type="text" id="inputBangla" class="glass-input" maxlength="60" placeholder="তোর জন্য ফুল এনেছি">
+          </label>
+          <label class="field">
+            <span>note</span>
+            <textarea id="inputNote" class="glass-input glass-textarea" rows="4" maxlength="420" placeholder="Write something sweet..."></textarea>
+          </label>
+        </div>
+        <div class="dialog-actions">
+          <button type="submit" class="glass-chip is-active">apply</button>
+          <button type="button" class="glass-chip" id="cancelEditBtn">back</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <script defer src="lib/three.min.js"></script>
+  <script defer src="flowers.js"></script>
+  <script defer src="butterflies.js"></script>
+  <script defer src="ascii-webgl.js"></script>
+  <script defer src="app.js"></script>
+</body>
+</html>
+

@@ -1,0 +1,27 @@
+# Tor jonno ful enechi
+
+A full-screen **Three.js 3D glowing neon flowers** experience piped live through a **custom GLSL ASCII post-processing shader + dual-pass Gaussian neon bloom**, framed with a minimal **transparent liquid glass** interface. Runs 100% offline from [index.html](index.html) (`lib/three.min.js` bundled locally).
+
+## Flowers (Pure 3D Geometry — Zero Images)
+
+- **`bouquet`** — 9-blossom 3D dome bouquet (hero rose, 4 surrounding roses, 4 sakura blossoms, 9 curved stems, 10 leaf collar, gold satin ribbon bow & tails) with a **multi-stage `assemble` animation**.
+- **`rose`** — single articulated 28-petal velvet rose with calyx, curved stem, serrated leaves, and **hinged petal-by-petal `bloom` animation**.
+- **`sakura`** — hovering 3D spray of 9 five-petal notched cherry blossoms with golden-tipped stamens (flowers only, no tree).
+- **`lotus`** — 3-tier sacred water lotus with golden seed pod and glowing emerald ripple rings.
+- **`lily`** — trio of recurved Stargazer lilies with crimson freckles, stripe gradients, and golden anthers.
+- **Neon butterflies** — 6 articulated 3D cyan-blue & hot-magenta butterflies with sweeping pointed wings, white-hot cores, elastic flapping, and clean dashed tracking frames (`butterflies` and `tracker` toggles in `tune`).
+
+## Controls
+
+- **Drag** full 360° around front, side, and back · **Scroll** to zoom · **Click/Tap** for 3D petal burst · **Double-click** to reset
+- **Bottom liquid glass dock**: switch flowers, replay **`assemble`** / **`bloom`**, trigger **`petals`**
+- **Top-right glass capsule**: **`note`** (read, personalize & copy share link), **`sound`** (optional chimes, off by default), **`tune`** (`glow color`, `ascii size`, `neon bloom`, `glyphs`, `raw 3d` peek, `scanlines`, `reset`, `save png`)
+
+## Run
+
+Open [index.html](index.html) directly in any browser, or run locally:
+
+```bash
+npx serve .
+```
+
