@@ -833,17 +833,36 @@
       return chosen;
     }
 
-    setTrim(startSec, endSec) {
-      this.trimStart = Number.isFinite(startSec) && startSec >= 0 ? startSec : null;
-      this.trimEnd = Number.isFinite(endSec) && endSec > (this.trimStart || 0) ? endSec : null;
+    setTrim(startSec, endSec, opts) {
+      const options = opts || {};
+      const dur = this.duration > 0 ? this.duration : 0;
+      let st = Number.isFinite(startSec) && startSec >= 0 ? startSec : null;
+      let en = Number.isFinite(endSec) && endSec > (st || 0) ? endSec : null;
+      if (dur > 0) {
+        if (st != null) st = Math.max(0, Math.min(dur - 0.5, st));
+        if (en != null) en = Math.min(dur, en);
+        if (st != null && en != null && en <= st + 0.5) en = Math.min(dur, st + 0.5);
+      }
+      this.trimStart = st;
+      this.trimEnd = en;
+      const shouldSeekStart = Boolean(options.seekToStart);
       if (this.track && this.track.src !== 'ambient') {
+        const minPos = this.trimStart || 0;
+        const maxPos = this.trimEnd != null ? this.trimEnd : (dur || Infinity);
         if (this.ytActive && this.ytPlayer && typeof this.ytPlayer.seekTo === 'function') {
           try {
-            this.ytPlayer.seekTo(this.trimStart || 0, true);
-            this.ytPlayer.playVideo();
+            const cur = this.ytPlayer.getCurrentTime ? (this.ytPlayer.getCurrentTime() || 0) : this.currentTime;
+            if (shouldSeekStart || cur < minPos - 0.25 || cur >= maxPos) {
+              this.ytPlayer.seekTo(minPos, true);
+              this.currentTime = minPos;
+            }
+            if (options.autoPlay) this.ytPlayer.playVideo();
           } catch (_) {}
         } else if (this.audio.src) {
-          this._enforceTrimOnAudio(true);
+          this._enforceTrimOnAudio(shouldSeekStart);
+          this.currentTime = this.audio.currentTime || minPos;
+        } else if (shouldSeekStart) {
+          this.currentTime = minPos;
         }
       }
       this._emit();
@@ -961,12 +980,22 @@
 
     seek(sec) {
       if (!Number.isFinite(sec) || sec < 0) return;
-      if (this.ytActive && this.ytPlayer && typeof this.ytPlayer.seekTo === 'function') {
-        try { this.ytPlayer.seekTo(sec, true); } catch (_) {}
-      } else if (this.audio.src && !this.ambientPlaying) {
-        try { this.audio.currentTime = sec; } catch (_) {}
+      if (!this.track || this.track.src === 'ambient') return;
+      const dur = this.duration > 0 ? this.duration : (Number.isFinite(this.audio.duration) ? this.audio.duration : 0);
+      let target = dur > 0 ? Math.max(0, Math.min(dur - 0.05, sec)) : Math.max(0, sec);
+      if (this.trimStart != null || this.trimEnd != null) {
+        const minPos = this.trimStart != null ? this.trimStart : 0;
+        const maxPos = this.trimEnd != null
+          ? (dur > 0 ? Math.min(dur - 0.05, this.trimEnd - 0.1) : this.trimEnd - 0.1)
+          : (dur > 0 ? dur - 0.05 : target);
+        if (maxPos > minPos) target = Math.max(minPos, Math.min(maxPos, target));
       }
-      this.currentTime = sec;
+      if (this.ytActive && this.ytPlayer && typeof this.ytPlayer.seekTo === 'function') {
+        try { this.ytPlayer.seekTo(target, true); } catch (_) {}
+      } else if (this.audio.src && !this.ambientPlaying) {
+        try { this.audio.currentTime = target; } catch (_) {}
+      }
+      this.currentTime = target;
       this._emit();
     }
 

@@ -15,7 +15,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700;800&family=Noto+Sans+Bengali:wght@400;600&family=Noto+Sans+Devanagari:wght@400;600&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=14">
+  <link rel="stylesheet" href="styles.css?v=15">
 </head>
 
 <body data-palette="original">
@@ -72,9 +72,11 @@
       <button type="button" class="audio-icon-btn" id="audioPlayBtn" aria-label="Play or pause music">▶</button>
       <button type="button" class="audio-icon-btn" id="audioExpandBtn" aria-expanded="false" aria-controls="audioSheet"
         aria-label="Search songs and trim">⌕</button>
-      <div class="audio-progress" aria-hidden="true">
+      <div class="audio-progress" id="audioSeekBar" role="slider" tabindex="0" aria-label="Seek music progress"
+        aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
         <div class="audio-progress-trim" id="audioTrimBar" hidden></div>
         <div class="audio-progress-fill" id="audioProgressFill"></div>
+        <span class="audio-progress-thumb" id="audioProgressThumb" aria-hidden="true" hidden></span>
       </div>
     </div>
 
@@ -96,14 +98,30 @@
 
       <div class="audio-results" id="audioResults" role="list" aria-live="polite"></div>
 
+      <div class="audio-seek-section">
+        <div class="audio-seek-bar" id="audioSheetSeek" role="slider" tabindex="0" aria-label="Audio playback position"
+          aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div class="audio-seek-track">
+            <div class="audio-progress-trim" id="audioSheetTrimBar" hidden></div>
+            <div class="audio-progress-fill" id="audioSheetProgressFill"></div>
+          </div>
+          <span class="audio-seek-thumb" id="audioSheetThumb" aria-hidden="true"></span>
+        </div>
+        <div class="audio-seek-times">
+          <span id="audioCurTime">0:00</span>
+          <span id="audioDurTime">0:00</span>
+        </div>
+      </div>
+
       <div class="audio-trim-box">
-        <span class="tune-label">trim clip <output id="audioTrimOut">full</output></span>
-        <div class="audio-trim-row">
-          <input type="text" id="audioTrimStart" class="glass-input audio-time-input" placeholder="0:00" aria-label="Trim start time">
-          <span class="audio-trim-sep">to</span>
-          <input type="text" id="audioTrimEnd" class="glass-input audio-time-input" placeholder="end" aria-label="Trim end time">
-          <button type="button" class="glass-chip is-active" id="audioTrimApply">trim</button>
-          <button type="button" class="glass-chip" id="audioTrimClear">clear</button>
+        <div class="audio-trim-head">
+          <span class="tune-label">trim clip <output id="audioTrimOut">full</output></span>
+          <button type="button" class="glass-chip" id="audioTrimClear" hidden>clear</button>
+        </div>
+        <div class="ig-trim" id="audioIgTrim" aria-label="Trim song clip"></div>
+        <div class="ig-trim-meta" id="audioIgTrimMeta">
+          <span id="audioIgTrimRange">0:00 — 0:00</span>
+          <span id="audioIgTrimLen">drag brackets to trim</span>
         </div>
       </div>
 
@@ -337,10 +355,18 @@
           </div>
 
           <div class="share-song-trim" id="shareSongTrimRow" hidden>
-            <input type="text" id="shareTrimStart" class="glass-input audio-time-input" placeholder="from 0:00" aria-label="Share song start time">
-            <span class="audio-trim-sep">to</span>
-            <input type="text" id="shareTrimEnd" class="glass-input audio-time-input" placeholder="end" aria-label="Share song end time">
-            <button type="button" class="glass-chip" id="shareTestClipBtn">test</button>
+            <div class="audio-trim-head">
+              <span class="share-label">trim clip <output id="shareTrimOut">full</output></span>
+              <div class="chip-row">
+                <button type="button" class="glass-chip" id="shareTestClipBtn">test</button>
+                <button type="button" class="glass-chip" id="shareTrimClearBtn" hidden>clear</button>
+              </div>
+            </div>
+            <div class="ig-trim" id="shareIgTrim" aria-label="Trim shared song clip"></div>
+            <div class="ig-trim-meta" id="shareIgTrimMeta">
+              <span id="shareIgTrimRange">0:00 — 0:00</span>
+              <span id="shareIgTrimLen">drag brackets to trim</span>
+            </div>
           </div>
 
           <div class="share-song-search" id="shareSongSearchWrap" hidden>
@@ -369,11 +395,11 @@
   </dialog>
 
   <script defer src="lib/three.min.js"></script>
-  <script defer src="flowers.js?v=14"></script>
-  <script defer src="butterflies.js?v=14"></script>
-  <script defer src="music.js?v=14"></script>
-  <script defer src="ascii-webgl.js?v=14"></script>
-  <script defer src="app.js?v=14"></script>
+  <script defer src="flowers.js?v=15"></script>
+  <script defer src="butterflies.js?v=15"></script>
+  <script defer src="music.js?v=15"></script>
+  <script defer src="ascii-webgl.js?v=15"></script>
+  <script defer src="app.js?v=15"></script>
 </body>
 
 </html>

@@ -151,6 +151,25 @@
     }
   }
 
+  function isReloadNavigation() {
+    try {
+      const entries = window.performance && window.performance.getEntriesByType
+        ? window.performance.getEntriesByType('navigation')
+        : null;
+      if (entries && entries[0] && entries[0].type) {
+        return entries[0].type === 'reload';
+      }
+      if (window.performance && window.performance.navigation) {
+        return window.performance.navigation.type === 1;
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  function clearGiftSession() {
+    try { window.sessionStorage.removeItem(GIFT_STORE_KEY); } catch (_) {}
+  }
+
   function saveGiftSession() {
     try {
       const token = encodeGiftToken(state);
@@ -236,7 +255,7 @@
         }
       } catch (_) {}
     }
-    if (preferSession) {
+    if (preferSession && isReloadNavigation()) {
       try {
         const saved = window.sessionStorage.getItem(GIFT_STORE_KEY);
         if (saved) {
@@ -247,6 +266,8 @@
           }
         }
       } catch (_) {}
+    } else {
+      clearGiftSession();
     }
     return false;
   }
@@ -432,16 +453,382 @@
   const audioSearchForm = document.getElementById('audioSearchForm');
   const audioSearchInput = document.getElementById('audioSearchInput');
   const audioResults = document.getElementById('audioResults');
+  const audioSeekBar = document.getElementById('audioSeekBar');
   const audioTrimBar = document.getElementById('audioTrimBar');
   const audioProgressFill = document.getElementById('audioProgressFill');
-  const audioTrimStart = document.getElementById('audioTrimStart');
-  const audioTrimEnd = document.getElementById('audioTrimEnd');
+  const audioProgressThumb = document.getElementById('audioProgressThumb');
+  const audioSheetSeek = document.getElementById('audioSheetSeek');
+  const audioSheetTrimBar = document.getElementById('audioSheetTrimBar');
+  const audioSheetProgressFill = document.getElementById('audioSheetProgressFill');
+  const audioSheetThumb = document.getElementById('audioSheetThumb');
+  const audioCurTime = document.getElementById('audioCurTime');
+  const audioDurTime = document.getElementById('audioDurTime');
   const audioTrimOut = document.getElementById('audioTrimOut');
+  const audioTrimClear = document.getElementById('audioTrimClear');
+  const audioIgTrimEl = document.getElementById('audioIgTrim');
+  const audioIgTrimRange = document.getElementById('audioIgTrimRange');
+  const audioIgTrimLen = document.getElementById('audioIgTrimLen');
   const audioVolSlider = document.getElementById('audioVolSlider');
   const audioVolOut = document.getElementById('audioVolOut');
   const audioBackendInput = document.getElementById('audioBackendInput');
   const audioSheetStatus = document.getElementById('audioSheetStatus');
   let musicSearchPlatform = 'all';
+  let activeSeekDrag = false;
+  let lastMusicSnap = null;
+  let audioTrimmer = null;
+  let shareReady = false;
+
+  /* ---- Reusable Instagram-style dual-bracket waveform trimmer ---- */
+  function hashSeed(str) {
+    let h = 2166136261 >>> 0;
+    const s = String(str || 'track');
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function makeWaveHeights(seedStr, count) {
+    let x = hashSeed(seedStr) || 1337;
+    const arr = [];
+    for (let i = 0; i < count; i++) {
+      x ^= x << 13; x >>>= 0;
+      x ^= x >> 17; x >>>= 0;
+      x ^= x << 5;  x >>>= 0;
+      const base = (x % 1000) / 1000;
+      const env = 0.58 + 0.42 * Math.sin((i / Math.max(1, count - 1)) * Math.PI);
+      arr.push(Math.round((0.2 + base * 0.78 * env) * 100));
+    }
+    return arr;
+  }
+
+  function createIgTrimmer(root, opts) {
+    const cfg = opts || {};
+    const onChange = typeof cfg.onChange === 'function' ? cfg.onChange : () => {};
+    const onCommit = typeof cfg.onCommit === 'function' ? cfg.onCommit : () => {};
+    const BAR_COUNT = 38;
+
+    const baseBars = document.createElement('div');
+    baseBars.className = 'ig-trim-bars';
+    const activeBars = document.createElement('div');
+    activeBars.className = 'ig-trim-bars ig-trim-bars--active';
+    const barElsBase = [];
+    const barElsActive = [];
+    for (let i = 0; i < BAR_COUNT; i++) {
+      const b1 = document.createElement('span');
+      b1.className = 'ig-trim-bar';
+      const b2 = document.createElement('span');
+      b2.className = 'ig-trim-bar';
+      baseBars.appendChild(b1);
+      activeBars.appendChild(b2);
+      barElsBase.push(b1);
+      barElsActive.push(b2);
+    }
+
+    const maskLeft = document.createElement('div');
+    maskLeft.className = 'ig-trim-mask ig-trim-mask--left';
+    const maskRight = document.createElement('div');
+    maskRight.className = 'ig-trim-mask ig-trim-mask--right';
+
+    const playhead = document.createElement('div');
+    playhead.className = 'ig-trim-playhead';
+    playhead.hidden = true;
+
+    const win = document.createElement('div');
+    win.className = 'ig-trim-window';
+    win.setAttribute('aria-label', 'Drag to slide clip window');
+
+    const leftH = document.createElement('button');
+    leftH.type = 'button';
+    leftH.className = 'ig-trim-handle is-left';
+    leftH.setAttribute('role', 'slider');
+    leftH.setAttribute('aria-label', 'Clip start time');
+
+    const rightH = document.createElement('button');
+    rightH.type = 'button';
+    rightH.className = 'ig-trim-handle is-right';
+    rightH.setAttribute('role', 'slider');
+    rightH.setAttribute('aria-label', 'Clip end time');
+
+    win.append(leftH, rightH);
+    root.innerHTML = '';
+    root.append(baseBars, activeBars, maskLeft, maskRight, playhead, win);
+
+    const model = {
+      trackKey: '',
+      duration: 180,
+      hasRealDuration: false,
+      start: 0,
+      end: 180,
+      currentTime: 0,
+      showPlayhead: false,
+      minLen: 2,
+      disabled: true,
+      drag: null
+    };
+
+    function paintBars(key) {
+      const heights = makeWaveHeights(key || 'default', BAR_COUNT);
+      for (let i = 0; i < BAR_COUNT; i++) {
+        const h = `${heights[i]}%`;
+        barElsBase[i].style.height = h;
+        barElsActive[i].style.height = h;
+      }
+    }
+
+    function paint() {
+      root.classList.toggle('is-disabled', model.disabled);
+      const dur = model.duration > 0 ? model.duration : 180;
+      const stPct = Math.max(0, Math.min(100, (model.start / dur) * 100));
+      const enPct = Math.max(stPct, Math.min(100, (model.end / dur) * 100));
+      root.style.setProperty('--trim-start', `${stPct}%`);
+      root.style.setProperty('--trim-end', `${enPct}%`);
+
+      leftH.setAttribute('aria-valuemin', '0');
+      leftH.setAttribute('aria-valuemax', String(Math.round(Math.max(0, model.end - model.minLen))));
+      leftH.setAttribute('aria-valuenow', String(Math.round(model.start)));
+      leftH.setAttribute('aria-valuetext', MU.formatTime(model.start));
+
+      rightH.setAttribute('aria-valuemin', String(Math.round(Math.min(dur, model.start + model.minLen))));
+      rightH.setAttribute('aria-valuemax', String(Math.round(dur)));
+      rightH.setAttribute('aria-valuenow', String(Math.round(model.end)));
+      rightH.setAttribute('aria-valuetext', MU.formatTime(model.end));
+
+      if (model.showPlayhead && !model.disabled) {
+        const phPct = Math.max(0, Math.min(100, (model.currentTime / dur) * 100));
+        root.style.setProperty('--playhead', `${phPct}%`);
+        playhead.hidden = false;
+      } else {
+        playhead.hidden = true;
+      }
+
+      if (cfg.rangeEl) {
+        const tilde = model.hasRealDuration ? '' : '~';
+        cfg.rangeEl.textContent = `${MU.formatTime(model.start)} — ${tilde}${MU.formatTime(model.end)}`;
+      }
+      if (cfg.lenEl) {
+        const isFull = model.start <= 0.25 && (!model.hasRealDuration ? model.end >= dur - 0.5 : model.end >= dur - 0.25);
+        if (model.disabled) {
+          cfg.lenEl.textContent = 'search a song to trim';
+        } else if (isFull) {
+          cfg.lenEl.textContent = 'full song · drag brackets';
+        } else {
+          cfg.lenEl.textContent = `${Math.max(1, Math.round(model.end - model.start))}s clip`;
+        }
+      }
+    }
+
+    function isTrimmed() {
+      const dur = model.duration > 0 ? model.duration : 180;
+      return !model.disabled && (model.start > 0.25 || model.end < dur - 0.25);
+    }
+
+    function emitValues(which, commit) {
+      const dur = model.duration > 0 ? model.duration : 180;
+      const st = model.start > 0.25 ? Math.round(model.start * 10) / 10 : null;
+      const en = model.end < dur - 0.25 ? Math.round(model.end * 10) / 10 : null;
+      const info = { start: st, end: en, rawStart: model.start, rawEnd: model.end, trimmed: isTrimmed(), which, duration: dur };
+      if (commit) onCommit(info);
+      else onChange(info);
+    }
+
+    function startDrag(which, ev) {
+      if (model.disabled) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const rect = root.getBoundingClientRect();
+      if (!rect.width) return;
+      const targetEl = which === 'left' ? leftH : (which === 'right' ? rightH : win);
+      model.drag = {
+        which,
+        pointerId: ev.pointerId,
+        startX: ev.clientX,
+        width: rect.width,
+        origStart: model.start,
+        origEnd: model.end,
+        targetEl
+      };
+      targetEl.classList.add('is-dragging');
+      try { targetEl.setPointerCapture(ev.pointerId); } catch (_) {}
+    }
+
+    function moveDrag(ev) {
+      const d = model.drag;
+      if (!d || ev.pointerId !== d.pointerId) return;
+      ev.preventDefault();
+      const dur = model.duration > 0 ? model.duration : 180;
+      const minLen = Math.min(model.minLen, dur);
+      const deltaSec = ((ev.clientX - d.startX) / d.width) * dur;
+      if (d.which === 'left') {
+        model.start = Math.max(0, Math.min(d.origEnd - minLen, d.origStart + deltaSec));
+      } else if (d.which === 'right') {
+        model.end = Math.max(d.origStart + minLen, Math.min(dur, d.origEnd + deltaSec));
+      } else {
+        const span = d.origEnd - d.origStart;
+        const ns = Math.max(0, Math.min(dur - span, d.origStart + deltaSec));
+        model.start = ns;
+        model.end = ns + span;
+      }
+      paint();
+      emitValues(d.which, false);
+    }
+
+    function endDrag(ev) {
+      const d = model.drag;
+      if (!d || ev.pointerId !== d.pointerId) return;
+      d.targetEl.classList.remove('is-dragging');
+      try { d.targetEl.releasePointerCapture(ev.pointerId); } catch (_) {}
+      model.drag = null;
+      emitValues(d.which, true);
+    }
+
+    leftH.addEventListener('pointerdown', (e) => startDrag('left', e));
+    rightH.addEventListener('pointerdown', (e) => startDrag('right', e));
+    win.addEventListener('pointerdown', (e) => {
+      if (e.target === leftH || e.target === rightH) return;
+      startDrag('window', e);
+    });
+
+    [leftH, rightH, win].forEach((el) => {
+      el.addEventListener('pointermove', moveDrag);
+      el.addEventListener('pointerup', endDrag);
+      el.addEventListener('pointercancel', endDrag);
+      el.addEventListener('lostpointercapture', endDrag);
+    });
+
+    function onKeyNudge(which, ev) {
+      if (model.disabled) return;
+      if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+      ev.preventDefault();
+      const dur = model.duration > 0 ? model.duration : 180;
+      const step = ev.shiftKey ? 5 : 1;
+      const dir = ev.key === 'ArrowRight' ? 1 : -1;
+      const minLen = Math.min(model.minLen, dur);
+      if (which === 'left') {
+        model.start = Math.max(0, Math.min(model.end - minLen, model.start + dir * step));
+      } else {
+        model.end = Math.max(model.start + minLen, Math.min(dur, model.end + dir * step));
+      }
+      paint();
+      emitValues(which, true);
+    }
+
+    leftH.addEventListener('keydown', (e) => onKeyNudge('left', e));
+    rightH.addEventListener('keydown', (e) => onKeyNudge('right', e));
+
+    paintBars('default');
+    paint();
+
+    return {
+      setState(next) {
+        if (next.trackKey !== undefined && next.trackKey !== model.trackKey) {
+          model.trackKey = next.trackKey;
+          paintBars(model.trackKey);
+        }
+        if (next.disabled !== undefined) model.disabled = Boolean(next.disabled);
+        if (next.showPlayhead !== undefined) model.showPlayhead = Boolean(next.showPlayhead);
+        if (next.currentTime !== undefined) model.currentTime = Math.max(0, Number(next.currentTime) || 0);
+
+        if (!model.drag) {
+          const rawDur = Number(next.duration) || 0;
+          model.hasRealDuration = rawDur > 0;
+          model.duration = rawDur > 0 ? rawDur : 180;
+          const dur = model.duration;
+          const minLen = Math.min(model.minLen, dur);
+          const hasStart = next.start != null && Number.isFinite(next.start);
+          const hasEnd = next.end != null && Number.isFinite(next.end);
+          const st = hasStart ? Math.max(0, Math.min(dur - minLen, next.start)) : 0;
+          const en = hasEnd ? Math.max(st + minLen, Math.min(dur, next.end)) : dur;
+          model.start = st;
+          model.end = en;
+        }
+        paint();
+      },
+      reset() {
+        const dur = model.duration > 0 ? model.duration : 180;
+        model.start = 0;
+        model.end = dur;
+        paint();
+      }
+    };
+  }
+
+  function updateProgressUi(pct, curSec, durSec) {
+    const p = Math.max(0, Math.min(100, pct));
+    audioProgressFill.style.width = `${p}%`;
+    audioProgressThumb.style.left = `${p}%`;
+    audioSheetProgressFill.style.width = `${p}%`;
+    audioSheetThumb.style.left = `${p}%`;
+    audioSeekBar.setAttribute('aria-valuenow', String(Math.round(p)));
+    audioSheetSeek.setAttribute('aria-valuenow', String(Math.round(p)));
+    audioCurTime.textContent = MU.formatTime(curSec);
+    audioDurTime.textContent = durSec > 0 ? MU.formatTime(durSec) : '0:00';
+  }
+
+  function bindSeekBar(barEl) {
+    let dragging = false;
+    function pctFromEvent(ev) {
+      const rect = barEl.getBoundingClientRect();
+      if (!rect.width) return 0;
+      return Math.max(0, Math.min(1, (ev.clientX - rect.left) / rect.width));
+    }
+    function applyAt(ev, commit) {
+      if (!lastMusicSnap || !lastMusicSnap.track || lastMusicSnap.track.src === 'ambient') return;
+      const dur = lastMusicSnap.duration > 0 ? lastMusicSnap.duration : 0;
+      if (dur <= 0) return;
+      let target = pctFromEvent(ev) * dur;
+      if (lastMusicSnap.trimStart != null || lastMusicSnap.trimEnd != null) {
+        const lo = lastMusicSnap.trimStart != null ? lastMusicSnap.trimStart : 0;
+        const hi = lastMusicSnap.trimEnd != null ? Math.min(dur - 0.05, lastMusicSnap.trimEnd - 0.1) : dur - 0.05;
+        if (hi > lo) target = Math.max(lo, Math.min(hi, target));
+      }
+      updateProgressUi((target / dur) * 100, target, dur);
+      if (commit) music.seek(target);
+    }
+
+    barEl.addEventListener('pointerdown', (ev) => {
+      if (!lastMusicSnap || !lastMusicSnap.track || lastMusicSnap.track.src === 'ambient' || !(lastMusicSnap.duration > 0)) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      dragging = true;
+      activeSeekDrag = true;
+      barEl.classList.add('is-seeking');
+      try { barEl.setPointerCapture(ev.pointerId); } catch (_) {}
+      applyAt(ev, false);
+    });
+    barEl.addEventListener('pointermove', (ev) => {
+      if (!dragging) return;
+      ev.preventDefault();
+      applyAt(ev, false);
+    });
+    function finishSeek(ev) {
+      if (!dragging) return;
+      applyAt(ev, true);
+      dragging = false;
+      activeSeekDrag = false;
+      barEl.classList.remove('is-seeking');
+      try { barEl.releasePointerCapture(ev.pointerId); } catch (_) {}
+    }
+    barEl.addEventListener('pointerup', finishSeek);
+    barEl.addEventListener('pointercancel', finishSeek);
+    barEl.addEventListener('lostpointercapture', () => {
+      if (!dragging) return;
+      dragging = false;
+      activeSeekDrag = false;
+      barEl.classList.remove('is-seeking');
+    });
+    barEl.addEventListener('keydown', (ev) => {
+      if (!lastMusicSnap || !lastMusicSnap.track || lastMusicSnap.track.src === 'ambient' || !(lastMusicSnap.duration > 0)) return;
+      if (ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') return;
+      ev.preventDefault();
+      const delta = ev.key === 'ArrowRight' ? 5 : -5;
+      music.seek((lastMusicSnap.currentTime || 0) + delta);
+    });
+  }
+
+  bindSeekBar(audioSeekBar);
+  bindSeekBar(audioSheetSeek);
 
   function setPosterImg(imgEl, fallbackEl, url) {
     if (url) {
@@ -459,6 +846,7 @@
 
   const music = new window.MusicEngine({
     onChange(snap) {
+      lastMusicSnap = snap;
       const tr = snap.track;
       setPosterImg(audioPoster, audioPosterFallback, snap.poster);
       audioTitle.textContent = tr ? tr.title : 'Soothing Ambient';
@@ -484,27 +872,84 @@
       soundLabel.textContent = snap.muted ? 'muted' : (snap.playing ? 'sound on' : 'sound');
 
       // Progress & trimmed window highlight
+      const canSeek = Boolean(tr && tr.src !== 'ambient' && snap.duration > 0);
+      audioSeekBar.setAttribute('aria-disabled', String(!canSeek));
+      audioSheetSeek.setAttribute('aria-disabled', String(!canSeek));
+      audioProgressThumb.hidden = !canSeek;
+
       const dur = snap.duration > 0 ? snap.duration : 0;
       if (dur > 0) {
-        const pct = Math.max(0, Math.min(100, (snap.currentTime / dur) * 100));
-        audioProgressFill.style.width = `${pct}%`;
+        if (!activeSeekDrag) {
+          const pct = Math.max(0, Math.min(100, (snap.currentTime / dur) * 100));
+          updateProgressUi(pct, snap.currentTime, dur);
+        }
         if (snap.trimStart != null || snap.trimEnd != null) {
-          const sPct = ((snap.trimStart || 0) / dur) * 100;
-          const ePct = ((snap.trimEnd != null ? snap.trimEnd : dur) / dur) * 100;
-          audioTrimBar.style.left = `${Math.max(0, sPct)}%`;
-          audioTrimBar.style.width = `${Math.max(0, Math.min(100, ePct) - Math.max(0, sPct))}%`;
+          const sPct = Math.max(0, ((snap.trimStart || 0) / dur) * 100);
+          const ePct = Math.min(100, ((snap.trimEnd != null ? snap.trimEnd : dur) / dur) * 100);
+          const wPct = Math.max(0, ePct - sPct);
+          audioTrimBar.style.left = `${sPct}%`;
+          audioTrimBar.style.width = `${wPct}%`;
           audioTrimBar.hidden = false;
+          audioSheetTrimBar.style.left = `${sPct}%`;
+          audioSheetTrimBar.style.width = `${wPct}%`;
+          audioSheetTrimBar.hidden = false;
         } else {
           audioTrimBar.hidden = true;
+          audioSheetTrimBar.hidden = true;
         }
       } else {
-        audioProgressFill.style.width = snap.playing ? '100%' : '0%';
+        if (!activeSeekDrag) updateProgressUi(snap.playing ? 100 : 0, 0, 0);
         audioTrimBar.hidden = true;
+        audioSheetTrimBar.hidden = true;
       }
 
-      audioTrimOut.textContent = (snap.trimStart != null || snap.trimEnd != null)
+      const isTrimmed = snap.trimStart != null || snap.trimEnd != null;
+      audioTrimOut.textContent = isTrimmed
         ? `${MU.formatTime(snap.trimStart || 0)}–${snap.trimEnd != null ? MU.formatTime(snap.trimEnd) : 'end'}`
         : 'full';
+      audioTrimClear.hidden = !isTrimmed;
+
+      if (audioTrimmer) {
+        audioTrimmer.setState({
+          trackKey: tr ? `${tr.src}:${tr.id}` : 'ambient',
+          duration: tr && tr.src !== 'ambient' ? dur : 0,
+          start: snap.trimStart,
+          end: snap.trimEnd,
+          currentTime: snap.currentTime,
+          showPlayhead: Boolean(tr && tr.src !== 'ambient' && dur > 0),
+          disabled: !tr || tr.src === 'ambient'
+        });
+      }
+      if (shareReady && shareDialog.open && shareDraft.song && tr &&
+          tr.src === shareDraft.song.src && String(tr.id) === String(shareDraft.song.id) && dur > 0) {
+        shareDraft.song.duration = dur;
+        shareTrimmer.setState({
+          trackKey: `${tr.src}:${tr.id}`,
+          duration: dur,
+          start: shareDraft.trimStart,
+          end: shareDraft.trimEnd,
+          currentTime: snap.currentTime,
+          showPlayhead: true,
+          disabled: false
+        });
+      }
+    }
+  });
+
+  audioTrimmer = createIgTrimmer(audioIgTrimEl, {
+    rangeEl: audioIgTrimRange,
+    lenEl: audioIgTrimLen,
+    onChange(info) {
+      audioTrimOut.textContent = info.trimmed
+        ? `${MU.formatTime(info.start || 0)}–${info.end != null ? MU.formatTime(info.end) : 'end'}`
+        : 'full';
+      audioTrimClear.hidden = !info.trimmed;
+    },
+    onCommit(info) {
+      music.setTrim(info.start, info.end, {
+        seekToStart: info.which === 'left' || info.which === 'window'
+      });
+      audioSheetStatus.textContent = info.trimmed ? `trimmed ${Math.round(info.rawEnd - info.rawStart)}s clip` : 'playing full song';
     }
   });
 
@@ -616,34 +1061,18 @@
     const list = await music.search(q, musicSearchPlatform);
     audioSheetStatus.textContent = list.length ? `found ${list.length} tracks` : 'no matches — try a YouTube link';
     renderResultRows(audioResults, list, (item) => {
-      audioTrimStart.value = '';
-      audioTrimEnd.value = '';
       music.playTrack(item, { auto: false });
       audioSheetStatus.textContent = `playing ${item.title}`;
     });
   });
 
   document.getElementById('audioShuffleBtn').addEventListener('click', () => {
-    audioTrimStart.value = '';
-    audioTrimEnd.value = '';
     const picked = music.startRandomSoothing({ auto: false });
     audioSheetStatus.textContent = `soothing: ${picked.title}`;
   });
 
-  document.getElementById('audioTrimApply').addEventListener('click', () => {
-    const st = MU.parseTime(audioTrimStart.value);
-    const en = MU.parseTime(audioTrimEnd.value);
-    if (en != null && st != null && en <= st) {
-      audioSheetStatus.textContent = 'end time must be after start';
-      return;
-    }
-    music.setTrim(st, en);
-    audioSheetStatus.textContent = (st != null || en != null) ? 'trim applied' : 'playing full song';
-  });
-
-  document.getElementById('audioTrimClear').addEventListener('click', () => {
-    audioTrimStart.value = '';
-    audioTrimEnd.value = '';
+  audioTrimClear.addEventListener('click', () => {
+    if (audioTrimmer) audioTrimmer.reset();
     music.setTrim(null, null);
     audioSheetStatus.textContent = 'trim cleared';
   });
@@ -759,7 +1188,6 @@
     state.bangla = clean(document.getElementById('inputBangla').value, 80, DEFAULTS.bangla);
     state.note = clean(document.getElementById('inputNote').value, 500, DEFAULTS.note);
     messageCardDismissed = false;
-    saveGiftSession();
     stripUrlHash();
     syncText();
     showReadView();
@@ -796,8 +1224,11 @@
   const shareSongArtist = document.getElementById('shareSongArtist');
   const shareSongBadge = document.getElementById('shareSongBadge');
   const shareSongTrimRow = document.getElementById('shareSongTrimRow');
-  const shareTrimStart = document.getElementById('shareTrimStart');
-  const shareTrimEnd = document.getElementById('shareTrimEnd');
+  const shareTrimOut = document.getElementById('shareTrimOut');
+  const shareTrimClearBtn = document.getElementById('shareTrimClearBtn');
+  const shareIgTrimEl = document.getElementById('shareIgTrim');
+  const shareIgTrimRange = document.getElementById('shareIgTrimRange');
+  const shareIgTrimLen = document.getElementById('shareIgTrimLen');
   const shareSongSearchWrap = document.getElementById('shareSongSearchWrap');
   const shareSongQuery = document.getElementById('shareSongQuery');
   const shareSongResults = document.getElementById('shareSongResults');
@@ -809,25 +1240,53 @@
     scene: state.scene,
     palette: state.palette,
     seed: randomSeedByte(),
-    song: null
+    song: null,
+    trimStart: null,
+    trimEnd: null
   };
 
   if (typeof navigator.share === 'function') {
     shareNativeBtn.hidden = false;
   }
 
+  function updateShareTrimLabel() {
+    const isTrimmed = shareDraft.trimStart != null || shareDraft.trimEnd != null;
+    shareTrimOut.textContent = isTrimmed
+      ? `${MU.formatTime(shareDraft.trimStart || 0)}–${shareDraft.trimEnd != null ? MU.formatTime(shareDraft.trimEnd) : 'end'}`
+      : 'full';
+    shareTrimClearBtn.hidden = !isTrimmed;
+  }
+
+  const shareTrimmer = createIgTrimmer(shareIgTrimEl, {
+    rangeEl: shareIgTrimRange,
+    lenEl: shareIgTrimLen,
+    onChange(info) {
+      shareDraft.trimStart = info.start;
+      shareDraft.trimEnd = info.end;
+      updateShareTrimLabel();
+      shareUrlOutput.value = buildShareUrl(readShareDraftOverrides(), shareDraft.seed);
+    },
+    onCommit(info) {
+      shareDraft.trimStart = info.start;
+      shareDraft.trimEnd = info.end;
+      updateShareTrimLabel();
+      shareUrlOutput.value = buildShareUrl(readShareDraftOverrides(), shareDraft.seed);
+    }
+  });
+  shareReady = true;
+
   function buildDraftSongPayload() {
     if (!shareDraft.song || !shareDraft.song.id || shareDraft.song.src === 'ambient') return null;
-    const st = MU.parseTime(shareTrimStart.value);
-    const en = MU.parseTime(shareTrimEnd.value);
+    const st = shareDraft.trimStart;
+    const en = shareDraft.trimEnd;
     const out = {
       src: shareDraft.song.src,
       id: String(shareDraft.song.id),
       t: clean(shareDraft.song.title || shareDraft.song.t || '', 64, ''),
       a: clean(shareDraft.song.artist || shareDraft.song.a || '', 48, '')
     };
-    if (st != null && st > 0) out.st = st;
-    if (en != null && en > (out.st || 0)) out.en = en;
+    if (st != null && st > 0) out.st = Math.round(st * 10) / 10;
+    if (en != null && en > (out.st || 0)) out.en = Math.round(en * 10) / 10;
     return out;
   }
 
@@ -841,10 +1300,26 @@
       shareSongArtist.textContent = s.artist || s.a || '';
       shareSongBadge.textContent = MU.sourceLabel(s.src);
       setPosterImg(shareSongPoster, shareSongPosterFallback, MU.normalizePoster({ src: s.src, id: s.id, art: s.art || '' }));
+      const liveMatch = lastMusicSnap && lastMusicSnap.track &&
+        lastMusicSnap.track.src === s.src && String(lastMusicSnap.track.id) === String(s.id);
+      const knownDur = liveMatch && lastMusicSnap.duration > 0
+        ? lastMusicSnap.duration
+        : (Number(s.duration) > 0 ? Number(s.duration) : 0);
+      shareTrimmer.setState({
+        trackKey: `${s.src}:${s.id}`,
+        duration: knownDur,
+        start: shareDraft.trimStart,
+        end: shareDraft.trimEnd,
+        showPlayhead: false,
+        disabled: false
+      });
+      updateShareTrimLabel();
     } else {
       shareSongSelected.hidden = true;
       shareSongTrimRow.hidden = true;
       shareClearSongBtn.hidden = true;
+      shareTrimmer.setState({ trackKey: 'none', duration: 0, start: null, end: null, disabled: true });
+      updateShareTrimLabel();
     }
   }
 
@@ -882,17 +1357,19 @@
     shareDraft.seed = randomSeedByte();
     const cur = music.toShareObject();
     if (cur) {
-      shareDraft.song = Object.assign({}, music.track, { st: cur.st || null, en: cur.en || null });
-      shareTrimStart.value = cur.st != null ? MU.formatTime(cur.st) : '';
-      shareTrimEnd.value = cur.en != null ? MU.formatTime(cur.en) : '';
+      shareDraft.song = Object.assign({}, music.track, {
+        duration: (lastMusicSnap && lastMusicSnap.duration > 0) ? lastMusicSnap.duration : (music.track && music.track.duration) || 0
+      });
+      shareDraft.trimStart = cur.st != null ? cur.st : null;
+      shareDraft.trimEnd = cur.en != null ? cur.en : null;
     } else if (state.song) {
-      shareDraft.song = { src: state.song.src, id: state.song.id, title: state.song.t, artist: state.song.a, st: state.song.st, en: state.song.en };
-      shareTrimStart.value = state.song.st != null ? MU.formatTime(state.song.st) : '';
-      shareTrimEnd.value = state.song.en != null ? MU.formatTime(state.song.en) : '';
+      shareDraft.song = { src: state.song.src, id: state.song.id, title: state.song.t, artist: state.song.a, duration: 0 };
+      shareDraft.trimStart = state.song.st != null ? state.song.st : null;
+      shareDraft.trimEnd = state.song.en != null ? state.song.en : null;
     } else {
       shareDraft.song = null;
-      shareTrimStart.value = '';
-      shareTrimEnd.value = '';
+      shareDraft.trimStart = null;
+      shareDraft.trimEnd = null;
     }
     shareSongSearchWrap.hidden = true;
     shareSongResults.innerHTML = '';
@@ -961,9 +1438,11 @@
       shareStatus.textContent = 'search & play a song first';
       return;
     }
-    shareDraft.song = Object.assign({}, music.track, { st: cur.st || null, en: cur.en || null });
-    shareTrimStart.value = cur.st != null ? MU.formatTime(cur.st) : '';
-    shareTrimEnd.value = cur.en != null ? MU.formatTime(cur.en) : '';
+    shareDraft.song = Object.assign({}, music.track, {
+      duration: (lastMusicSnap && lastMusicSnap.duration > 0) ? lastMusicSnap.duration : (music.track && music.track.duration) || 0
+    });
+    shareDraft.trimStart = cur.st != null ? cur.st : null;
+    shareDraft.trimEnd = cur.en != null ? cur.en : null;
     shareStatus.textContent = `attached ${cur.t}`;
     syncShareUi();
   });
@@ -973,10 +1452,19 @@
     if (!shareSongSearchWrap.hidden) shareSongQuery.focus();
   });
 
+  shareTrimClearBtn.addEventListener('click', () => {
+    shareDraft.trimStart = null;
+    shareDraft.trimEnd = null;
+    shareTrimmer.reset();
+    updateShareTrimLabel();
+    shareUrlOutput.value = buildShareUrl(readShareDraftOverrides(), shareDraft.seed);
+    shareStatus.textContent = 'trim cleared';
+  });
+
   shareClearSongBtn.addEventListener('click', () => {
     shareDraft.song = null;
-    shareTrimStart.value = '';
-    shareTrimEnd.value = '';
+    shareDraft.trimStart = null;
+    shareDraft.trimEnd = null;
     shareStatus.textContent = 'song removed (random soothing will play)';
     syncShareUi();
   });
@@ -989,8 +1477,8 @@
     shareStatus.textContent = list.length ? 'tap a song to attach' : 'no matches found';
     renderResultRows(shareSongResults, list, (item) => {
       shareDraft.song = item;
-      shareTrimStart.value = '';
-      shareTrimEnd.value = '';
+      shareDraft.trimStart = null;
+      shareDraft.trimEnd = null;
       shareSongSearchWrap.hidden = true;
       shareStatus.textContent = `attached ${item.title}`;
       syncShareUi();
@@ -1015,7 +1503,7 @@
     shareStatus.textContent = 'previewing clip';
   });
 
-  [shareHerName, shareFromName, shareBangla, shareNote, shareTrimStart, shareTrimEnd].forEach((el) => {
+  [shareHerName, shareFromName, shareBangla, shareNote].forEach((el) => {
     el.addEventListener('input', () => {
       shareUrlOutput.value = buildShareUrl(readShareDraftOverrides(), shareDraft.seed);
     });
@@ -1064,7 +1552,6 @@
         { start: state.song.st, end: state.song.en, auto: false }
       );
     }
-    saveGiftSession();
     stripUrlHash();
     if (typeof shareDialog.close === 'function') shareDialog.close();
     else shareDialog.removeAttribute('open');
@@ -1089,14 +1576,20 @@
   }
 
   window.addEventListener('hashchange', () => {
-    if (!window.location.hash) return;
     hasSharedNote = false;
+    messageCardDismissed = false;
     state.herName = DEFAULTS.herName;
     state.fromName = DEFAULTS.fromName;
     state.bangla = DEFAULTS.bangla;
     state.note = DEFAULTS.note;
+    state.scene = DEFAULTS.scene;
+    state.palette = DEFAULTS.palette;
     state.song = null;
-    loadHash(false);
+    if (window.location.hash) {
+      loadHash(false);
+    } else {
+      clearGiftSession();
+    }
     openNoteBtn.classList.toggle('has-unread', hasSharedNote);
     document.body.setAttribute('data-palette', state.palette);
     app.setPalette(state.palette);
