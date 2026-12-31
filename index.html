@@ -15,7 +15,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700;800&family=Noto+Sans+Bengali:wght@400;600&family=Noto+Sans+Devanagari:wght@400;600&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=16">
+  <link rel="stylesheet" href="styles.css?v=18">
 </head>
 
 <body data-palette="original">
@@ -86,15 +86,8 @@
         <input type="search" id="audioSearchInput" class="glass-input audio-search-input"
           placeholder="Search song or artist" aria-label="Search music">
         <button type="submit" class="glass-chip is-active">go</button>
+        <button type="button" class="glass-chip" id="audioShuffleBtn" aria-label="Shuffle">↻</button>
       </form>
-
-      <div class="chip-row" role="group" aria-label="Music source filter">
-        <button type="button" class="glass-chip is-active" data-music-src="all" aria-pressed="true">all</button>
-        <button type="button" class="glass-chip" data-music-src="sv" aria-pressed="false">saavn</button>
-        <button type="button" class="glass-chip" data-music-src="yt" aria-pressed="false">youtube</button>
-        <button type="button" class="glass-chip" data-music-src="au" aria-pressed="false">audius</button>
-        <button type="button" class="glass-chip" id="audioShuffleBtn">shuffle</button>
-      </div>
 
       <div class="audio-results" id="audioResults" role="list" aria-live="polite"></div>
 
@@ -385,11 +378,11 @@
   </dialog>
 
   <script defer src="lib/three.min.js"></script>
-  <script defer src="flowers.js?v=16"></script>
-  <script defer src="butterflies.js?v=16"></script>
-  <script defer src="music.js?v=16"></script>
-  <script defer src="ascii-webgl.js?v=16"></script>
-  <script defer src="app.js?v=16"></script>
+  <script defer src="flowers.js?v=18"></script>
+  <script defer src="butterflies.js?v=18"></script>
+  <script defer src="music.js?v=18"></script>
+  <script defer src="ascii-webgl.js?v=18"></script>
+  <script defer src="app.js?v=18"></script>
 </body>
 
 </html>

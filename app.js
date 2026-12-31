@@ -471,7 +471,6 @@
   const audioVolSlider = document.getElementById('audioVolSlider');
   const audioVolOut = document.getElementById('audioVolOut');
   const audioSheetStatus = document.getElementById('audioSheetStatus');
-  let musicSearchPlatform = 'all';
   let activeSeekDrag = false;
   let lastMusicSnap = null;
   let audioTrimmer = null;
@@ -1039,23 +1038,12 @@
   document.addEventListener('pointerdown', onFirstUserUnlock, { capture: true });
   document.addEventListener('keydown', onFirstUserUnlock, { capture: true });
 
-  document.querySelectorAll('[data-music-src]').forEach((b) => {
-    b.addEventListener('click', () => {
-      musicSearchPlatform = b.getAttribute('data-music-src');
-      document.querySelectorAll('[data-music-src]').forEach((btn) => {
-        const on = btn.getAttribute('data-music-src') === musicSearchPlatform;
-        btn.classList.toggle('is-active', on);
-        btn.setAttribute('aria-pressed', String(on));
-      });
-    });
-  });
-
   audioSearchForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     const q = audioSearchInput.value.trim();
     if (!q) return;
     audioSheetStatus.textContent = 'searching...';
-    const list = await music.search(q, musicSearchPlatform);
+    const list = await music.search(q);
     audioSheetStatus.textContent = list.length ? '' : 'no matches';
     renderResultRows(audioResults, list, (item) => {
       music.playTrack(item, { auto: false });

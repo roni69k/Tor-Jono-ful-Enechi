@@ -12,8 +12,9 @@
   const AUDIUS_API = 'https://api.audius.co/v1';
   const SAAVN_API = 'https://saavn.sumit.co/api';
   const PIPED_SEARCH_APIS = [
-    'https://pipedapi.ducks.party',
-    'https://api.piped.private.coffee'
+    { url: 'https://pipedapi.ducks.party', filter: 'music_songs' },
+    { url: 'https://api.piped.private.coffee', filter: 'videos' },
+    { url: 'https://pipedapi.ducks.party', filter: 'videos' }
   ];
   const ITUNES_API = 'https://itunes.apple.com';
   const BACKEND_STORE_KEY = 'tjfe_pb_api';
@@ -166,7 +167,7 @@
     if (typeof input !== 'string') return '';
     const trimmed = input.trim();
     if (/^[a-zA-Z0-9_-]{11}$/.test(trimmed)) return trimmed;
-    const match = trimmed.match(/(?:youtube\.com\/(?:watch\?.*?v=|shorts\/|embed\/)|youtu\.be\/|music\.youtube\.com\/watch\?.*?v=)([a-zA-Z0-9_-]{11})/);
+    const match = trimmed.match(/(?:youtube\.com\/(?:watch\?.*?v=|shorts\/|embed\/)|youtu\.be\/|music\.youtube\.com\/watch\?.*?v=|\/watch\?.*?v=)([a-zA-Z0-9_-]{11})/);
     return match ? match[1] : '';
   }
 
@@ -252,6 +253,9 @@
       this.duration = 0;
       this.statusText = '';
       this.pendingAutoPlay = false;
+      this._fallbackTried = false;
+      this._ytAltTried = false;
+      this._ytErrorCode = null;
 
       this.audio.volume = this.volume;
       this._bindAudioEvents();
@@ -493,16 +497,17 @@
             reject(new Error('YouTube player unavailable'));
             return;
           }
+          const originOk = global.location && /^https?:/.test(global.location.protocol);
           this.ytPlayer = new global.YT.Player('ytHiddenFrame', {
             height: '112',
             width: '200',
-            playerVars: {
+            playerVars: Object.assign({
               autoplay: 1,
               controls: 0,
               disablekb: 1,
               playsinline: 1,
               rel: 0
-            },
+            }, originOk ? { origin: global.location.origin } : {}),
             events: {
               onReady: () => resolve(this.ytPlayer),
               onStateChange: (ev) => {
@@ -531,8 +536,18 @@
                   } catch (_) {}
                 }
               },
-              onError: () => {
+              onError: (ev) => {
                 if (!this.ytActive) return;
+                this._ytErrorCode = ev ? ev.data : 'err';
+                if (!this._fallbackTried && this.track && this.track.src === 'yt') {
+                  this._fallbackTried = true;
+                  this._fallbackForBlockedYt(this.track);
+                  return;
+                }
+                if (!this._ytAltTried && this.track && this.track.src === 'yt') {
+                  this._fallbackForBlockedYt(this.track);
+                  return;
+                }
                 this.loading = false;
                 this.playing = false;
                 this.statusText = 'unavailable';
@@ -581,6 +596,141 @@
       }, 300);
     }
 
+    async _fallbackForBlockedYt(ytTrack) {
+      this.loading = true;
+      this.playing = false;
+      this.statusText = 'loading...';
+      this._emit();
+
+      const rawTitle = (ytTrack.title || '').replace(/\s*[\(\[|].*$/, '').trim() || ytTrack.title || '';
+      const rawArtist = (ytTrack.artist || '').replace(/\s*-\s*Topic$/i, '').trim();
+      const q = [rawTitle, rawArtist && rawArtist.toLowerCase() !== 'youtube' ? rawArtist : ''].filter(Boolean).join(' ').trim();
+      const wantSpecial = /lofi|remix|slowed|reverb|karaoke|instrumental|cover|live/i.test(ytTrack.title || '');
+      const titleKey = rawTitle.toLowerCase().replace(/[^a-z0-9\s]/g, '').trim();
+      const artistKey = (rawArtist && rawArtist.toLowerCase() !== 'youtube')
+        ? rawArtist.toLowerCase().replace(/[^a-z0-9\s]/g, '').trim()
+        : '';
+      const artistTokens = artistKey.split(/\s+/).filter((w) => w.length >= 2);
+      const ytDur = Number(ytTrack.duration) || 0;
+
+      const pickBest = (list) => {
+        if (!Array.isArray(list) || !list.length) return null;
+        const cleanList = wantSpecial
+          ? list
+          : list.filter((t) => !/karaoke|instrumental|lofi|remix|slowed|reverb|cover|performed by/i.test(t.title || ''));
+        const pool = cleanList.length ? cleanList : [];
+        let best = null;
+        let bestScore = -1;
+        for (const item of pool) {
+          const cand = (item.title || '').toLowerCase().replace(/[^a-z0-9\s]/g, '').trim();
+          const candArtist = (item.artist || '').toLowerCase().replace(/[^a-z0-9\s]/g, '').trim();
+          const titleOk = titleKey && (cand === titleKey || cand.includes(titleKey) || titleKey.includes(cand));
+          if (!titleOk) continue;
+
+          // Require artist match when known so we never substitute a different artist's song with the same title
+          const artistOk = !artistTokens.length || artistTokens.some((tok) => candArtist.includes(tok) || cand.includes(tok));
+          if (!artistOk) continue;
+
+          let score = cand === titleKey ? 10 : 6;
+          if (artistTokens.length) score += 6;
+          if (ytDur > 0 && item.duration > 0) {
+            const diff = Math.abs(item.duration - ytDur);
+            if (diff <= 5) score += 8;
+            else if (diff <= 20) score += 4;
+          }
+          if (item.src === 'sv') score += 2;
+          if (score > bestScore) { bestScore = score; best = item; }
+        }
+        return bestScore >= 10 ? best : null;
+      };
+
+      try {
+        const svRes = await fetchJson(`${SAAVN_API}/search/songs?query=${encodeURIComponent(q || rawTitle)}&limit=6`, 4000)
+          .then((data) => {
+            const raw = (data && data.data && Array.isArray(data.data.results)) ? data.data.results : [];
+            return raw.map((s) => ({
+              src: 'sv',
+              id: String(s.id || ''),
+              title: decodeEntities(s.name || 'Untitled'),
+              artist: formatSaavnArtists(s),
+              duration: Number(s.duration) > 0 ? Number(s.duration) : 0,
+              art: pickSaavnArt(s.image),
+              streamUrl: pickSaavnStream(s.downloadUrl)
+            })).filter((t) => t.id && t.streamUrl);
+          })
+          .catch(() => []);
+
+        const svMatch = pickBest(svRes);
+        if (svMatch && this.ytActive) {
+          this._stopYt();
+          this.track = svMatch;
+          this.duration = svMatch.duration || this.duration;
+          this._playHtmlAudio(svMatch.streamUrl, this.pendingAutoPlay);
+          this._emit();
+          return;
+        }
+
+        const auRes = await fetchJson(`${AUDIUS_API}/tracks/search?query=${encodeURIComponent(q || rawTitle)}&app_name=${AUDIUS_APP}`, 4000)
+          .then((data) => (data.data || []).slice(0, 6).map((t) => ({
+            src: 'au',
+            id: String(t.id),
+            title: t.title || 'Untitled',
+            artist: (t.user && t.user.name) || 'Audius',
+            duration: Number(t.duration) || 0,
+            art: safeHttpsUrl((t.artwork && (t.artwork['480x480'] || t.artwork['150x150'])) || '')
+          })))
+          .catch(() => []);
+
+        const auMatch = pickBest(auRes);
+        if (auMatch && this.ytActive) {
+          this._stopYt();
+          this.track = auMatch;
+          this.duration = auMatch.duration || this.duration;
+          this._playHtmlAudio(`${AUDIUS_API}/tracks/${encodeURIComponent(auMatch.id)}/stream?app_name=${AUDIUS_APP}`, this.pendingAutoPlay);
+          this._emit();
+          return;
+        }
+
+        // Last resort for English/label-blocked Topic uploads: try one alternate embeddable YouTube lyrics upload
+        if (this.ytActive && !this._ytAltTried && this.ytPlayer && typeof this.ytPlayer.loadVideoById === 'function') {
+          this._ytAltTried = true;
+          const altQ = `${rawTitle} ${rawArtist && rawArtist.toLowerCase() !== 'youtube' ? rawArtist : ''} lyrics`.trim();
+          const altItems = await fetchJson(`https://api.piped.private.coffee/search?q=${encodeURIComponent(altQ)}&filter=videos`, 4000)
+            .then((data) => (data && Array.isArray(data.items) ? data.items : [])
+              .filter((it) => (!it.type || it.type === 'stream') && !(it.duration > 0 && it.duration < 30))
+              .map((it) => ({
+                id: extractYouTubeId(it.url || ''),
+                title: decodeEntities(it.title || ''),
+                artist: decodeEntities(it.uploaderName || 'YouTube'),
+                duration: Number(it.duration) > 0 ? Number(it.duration) : 0
+              }))
+              .filter((it) => it.id && it.id !== ytTrack.id && (!ytDur || !it.duration || Math.abs(it.duration - ytDur) <= 25)))
+            .catch(() => []);
+          const alt = altItems.find((it) => /lyric|audio|7clouds/i.test(it.title + ' ' + it.artist)) || altItems[0];
+          if (alt && this.ytActive) {
+            this.track = {
+              src: 'yt',
+              id: alt.id,
+              title: ytTrack.title,
+              artist: ytTrack.artist,
+              duration: alt.duration || ytTrack.duration,
+              art: `https://i.ytimg.com/vi/${alt.id}/hqdefault.jpg`
+            };
+            this.ytPlayer.loadVideoById({ videoId: alt.id, startSeconds: this.trimStart || 0 });
+            this._emit();
+            return;
+          }
+        }
+      } catch (_) {}
+
+      if (this.ytActive) {
+        this.loading = false;
+        this.playing = false;
+        this.statusText = 'embed blocked';
+        this._emit();
+      }
+    }
+
     _stopYt() {
       this.ytActive = false;
       if (this.ytTimer) {
@@ -620,60 +770,40 @@
       const tasks = [];
       const wantKaraoke = /karaoke|instrumental/i.test(q);
 
-      // 1) JioSaavn (full 320kbps/160kbps MP4 audio, Hindi/Bengali/Bollywood catalog, 500x500 art)
-      if (mode === 'all' || mode === 'sv') {
+      // 1) YouTube search (prioritized): configured backend OR parallel Piped mirrors
+      if (this.backendUrl) {
         tasks.push(
-          fetchJson(`${SAAVN_API}/search/songs?query=${encodeURIComponent(q)}&limit=8`, 4000)
-            .then((data) => {
-              const raw = (data && data.data && Array.isArray(data.data.results)) ? data.data.results : [];
-              const mapped = raw.map((s) => ({
-                src: 'sv',
-                id: String(s.id || ''),
-                title: decodeEntities(s.name || 'Untitled'),
-                artist: formatSaavnArtists(s),
-                duration: Number(s.duration) > 0 ? Number(s.duration) : 0,
-                art: pickSaavnArt(s.image),
-                streamUrl: pickSaavnStream(s.downloadUrl)
-              })).filter((t) => t.id && t.streamUrl);
-              const primary = wantKaraoke
-                ? mapped
-                : mapped.filter((t) => !/karaoke/i.test(t.title));
-              return (primary.length ? primary : []).slice(0, 6);
-            })
-            .catch(() => [])
-        );
-      }
-
-      // 2) Configured PixelBeats FastAPI backend OR public Piped mirrors (YouTube full songs)
-      if (this.backendUrl && (mode === 'all' || mode === 'yt')) {
-        tasks.push(
-          fetchJson(`${this.backendUrl}/api/search?q=${encodeURIComponent(q)}`, 4000)
-            .then((list) => (Array.isArray(list) ? list : []).slice(0, 6).map((item) => ({
+          fetchJson(`${this.backendUrl}/api/search?q=${encodeURIComponent(q)}`, 4500)
+            .then((list) => (Array.isArray(list) ? list : []).slice(0, 8).map((item) => ({
               src: 'yt',
               id: item.videoId,
               title: item.title || 'Untitled',
-              artist: item.artist || 'YouTube Music',
+              artist: item.artist || 'YouTube',
               duration: parseTime(item.duration) || 0,
               art: safeHttpsUrl(item.thumbnail) || `https://i.ytimg.com/vi/${item.videoId}/hqdefault.jpg`
             })).filter((t) => !!t.id))
             .catch(() => [])
         );
-      } else if (mode === 'all' || mode === 'yt') {
-        const ytCalls = PIPED_SEARCH_APIS.map((base) =>
-          fetchJson(`${base}/search?q=${encodeURIComponent(q)}&filter=music_songs`, 3500)
+      } else {
+        const ytCalls = PIPED_SEARCH_APIS.map((ep) =>
+          fetchJson(`${ep.url}/search?q=${encodeURIComponent(q)}&filter=${ep.filter}`, 4500)
             .then((data) => {
-              const items = (data && Array.isArray(data.items) ? data.items : []).slice(0, 6).map((item) => {
-                const id = extractYouTubeId(item.url || '');
-                if (!id) return null;
-                return {
-                  src: 'yt',
-                  id,
-                  title: decodeEntities(item.title || 'Untitled'),
-                  artist: decodeEntities(item.uploaderName || 'YouTube'),
-                  duration: Number(item.duration) > 0 ? Number(item.duration) : 0,
-                  art: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`
-                };
-              }).filter(Boolean);
+              const items = (data && Array.isArray(data.items) ? data.items : [])
+                .filter((item) => (!item.type || item.type === 'stream') && !(item.duration > 0 && item.duration < 30))
+                .slice(0, 8)
+                .map((item) => {
+                  const id = extractYouTubeId(item.url || '');
+                  if (!id) return null;
+                  return {
+                    src: 'yt',
+                    id,
+                    title: decodeEntities(item.title || 'Untitled'),
+                    artist: decodeEntities(item.uploaderName || 'YouTube'),
+                    duration: Number(item.duration) > 0 ? Number(item.duration) : 0,
+                    art: `https://i.ytimg.com/vi/${id}/hqdefault.jpg`
+                  };
+                })
+                .filter(Boolean);
               if (!items.length) throw new Error('empty');
               return items;
             })
@@ -681,30 +811,50 @@
         tasks.push(Promise.any(ytCalls).catch(() => []));
       }
 
-      // 3) Audius (full-length MP3, zero CORS, real artwork)
-      if (mode === 'all' || mode === 'au') {
-        tasks.push(
-          fetchJson(`${AUDIUS_API}/tracks/search?query=${encodeURIComponent(q)}&app_name=${AUDIUS_APP}`, 4000)
-            .then((data) => (data.data || []).slice(0, 6).map((t) => ({
-              src: 'au',
-              id: String(t.id),
-              title: t.title || 'Untitled',
-              artist: (t.user && t.user.name) || 'Audius',
-              duration: Number(t.duration) || 0,
-              art: safeHttpsUrl((t.artwork && (t.artwork['480x480'] || t.artwork['150x150'])) || '')
-            })))
-            .catch(() => [])
-        );
-      }
+      // 2) JioSaavn (full 320kbps/160kbps MP4 backup — instant playback if YT embed is restricted)
+      tasks.push(
+        fetchJson(`${SAAVN_API}/search/songs?query=${encodeURIComponent(q)}&limit=6`, 4000)
+          .then((data) => {
+            const raw = (data && data.data && Array.isArray(data.data.results)) ? data.data.results : [];
+            const mapped = raw.map((s) => ({
+              src: 'sv',
+              id: String(s.id || ''),
+              title: decodeEntities(s.name || 'Untitled'),
+              artist: formatSaavnArtists(s),
+              duration: Number(s.duration) > 0 ? Number(s.duration) : 0,
+              art: pickSaavnArt(s.image),
+              streamUrl: pickSaavnStream(s.downloadUrl)
+            })).filter((t) => t.id && t.streamUrl);
+            const primary = wantKaraoke
+              ? mapped
+              : mapped.filter((t) => !/karaoke/i.test(t.title));
+            return (primary.length ? primary : []).slice(0, 4);
+          })
+          .catch(() => [])
+      );
+
+      // 3) Audius (full-length MP3)
+      tasks.push(
+        fetchJson(`${AUDIUS_API}/tracks/search?query=${encodeURIComponent(q)}&app_name=${AUDIUS_APP}`, 4000)
+          .then((data) => (data.data || []).slice(0, 4).map((t) => ({
+            src: 'au',
+            id: String(t.id),
+            title: t.title || 'Untitled',
+            artist: (t.user && t.user.name) || 'Audius',
+            duration: Number(t.duration) || 0,
+            art: safeHttpsUrl((t.artwork && (t.artwork['480x480'] || t.artwork['150x150'])) || '')
+          })))
+          .catch(() => [])
+      );
 
       const groups = await Promise.all(tasks);
       const merged = [];
       const seen = new Set();
-      // Interleave results across platforms so every source shows up near the top!
-      const maxLen = groups.reduce((m, g) => Math.max(m, g.length), 0);
-      for (let i = 0; i < maxLen; i++) {
-        for (let g = 0; g < groups.length; g++) {
-          const item = groups[g][i];
+      // Prioritize YouTube results first, then combine JioSaavn and Audius beneath
+      for (let g = 0; g < groups.length; g++) {
+        const group = groups[g] || [];
+        for (let i = 0; i < group.length; i++) {
+          const item = group[i];
           if (!item) continue;
           const key = `${item.src}:${item.id}`;
           if (seen.has(key)) continue;
@@ -780,6 +930,9 @@
       this.playing = false;
       this.needsTap = false;
       this.pendingAutoPlay = false;
+      this._fallbackTried = Boolean(options.isFallback);
+      this._ytAltTried = false;
+      this._ytErrorCode = null;
       this.statusText = 'loading...';
       this._emit();
 
@@ -848,8 +1001,7 @@
           player.setVolume(this.muted ? 0 : Math.round(this.volume * 100));
           player.loadVideoById({
             videoId: track.id,
-            startSeconds: this.trimStart || 0,
-            endSeconds: this.trimEnd != null ? this.trimEnd : undefined
+            startSeconds: this.trimStart || 0
           });
           if (tryAuto) {
             // If autoplay is blocked, YouTube stays unstarted -> mark tap-to-play after a brief check
