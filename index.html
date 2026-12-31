@@ -13,9 +13,9 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link
-    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700;800&family=Noto+Sans+Bengali:wght@400;600&display=swap"
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700;800&family=Noto+Sans+Bengali:wght@400;600&family=Noto+Sans+Devanagari:wght@400;600&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=11">
+  <link rel="stylesheet" href="styles.css?v=12">
 </head>
 
 <body data-palette="original">
@@ -111,6 +111,16 @@
       <p class="glass-status" id="tuneStatus" aria-live="polite"></p>
     </aside>
 
+    <!-- On-screen translucent liquid glass custom message section -->
+    <section class="liquid-glass message-card" id="messageCard" aria-label="Custom message" hidden>
+      <div class="message-card-head">
+        <span class="message-card-for" id="cardFor">for you</span>
+        <button type="button" class="message-card-close" id="closeMessageCard" aria-label="Hide message">×</button>
+      </div>
+      <p class="message-card-body" id="cardBody"></p>
+      <p class="message-card-sign" id="cardSign"></p>
+    </section>
+
     <!-- Floating Transparent Liquid Glass Bottom Dock -->
     <nav class="hud-bottom" aria-label="Choose flowers">
       <div class="liquid-glass dock-capsule">
@@ -154,19 +164,19 @@
         <div class="field-stack">
           <label class="field">
             <span>her name</span>
-            <input type="text" id="inputHerName" class="glass-input" maxlength="32" placeholder="you">
+            <input type="text" id="inputHerName" class="glass-input" maxlength="40" placeholder="you">
           </label>
           <label class="field">
             <span>your name</span>
-            <input type="text" id="inputFromName" class="glass-input" maxlength="32" placeholder="always yours">
+            <input type="text" id="inputFromName" class="glass-input" maxlength="40" placeholder="always yours">
           </label>
           <label class="field">
             <span>subtitle</span>
-            <input type="text" id="inputBangla" class="glass-input" maxlength="60" placeholder="তোর জন্য ফুল এনেছি">
+            <input type="text" id="inputBangla" class="glass-input" maxlength="80" placeholder="তোর জন্য ফুল এনেছি">
           </label>
           <label class="field">
             <span>note</span>
-            <textarea id="inputNote" class="glass-input glass-textarea" rows="4" maxlength="420"
+            <textarea id="inputNote" class="glass-input glass-textarea" rows="4" maxlength="500"
               placeholder="Write something sweet..."></textarea>
           </label>
         </div>
@@ -222,21 +232,21 @@
         <div class="field-pair">
           <label class="field">
             <span>her name</span>
-            <input type="text" id="shareHerName" class="glass-input" maxlength="32" placeholder="you">
+            <input type="text" id="shareHerName" class="glass-input" maxlength="40" placeholder="you">
           </label>
           <label class="field">
             <span>your name</span>
-            <input type="text" id="shareFromName" class="glass-input" maxlength="32" placeholder="always yours">
+            <input type="text" id="shareFromName" class="glass-input" maxlength="40" placeholder="always yours">
           </label>
         </div>
         <label class="field">
           <span>subtitle</span>
-          <input type="text" id="shareBangla" class="glass-input" maxlength="60" placeholder="তোর জন্য ফুল এনেছি">
+          <input type="text" id="shareBangla" class="glass-input" maxlength="80" placeholder="তোর জন্য ফুল এনেছি">
         </label>
         <label class="field">
           <span>custom message</span>
-          <textarea id="shareNote" class="glass-input glass-textarea" rows="3" maxlength="420"
-            placeholder="Write your custom message for her..."></textarea>
+          <textarea id="shareNote" class="glass-input glass-textarea" rows="3" maxlength="500"
+            placeholder="English, हिन्दी, বাংলা, numbers, symbols, emoji..."></textarea>
         </label>
         <label class="field">
           <span>share link</span>
@@ -254,10 +264,10 @@
   </dialog>
 
   <script defer src="lib/three.min.js"></script>
-  <script defer src="flowers.js?v=11"></script>
-  <script defer src="butterflies.js?v=11"></script>
-  <script defer src="ascii-webgl.js?v=11"></script>
-  <script defer src="app.js?v=11"></script>
+  <script defer src="flowers.js?v=12"></script>
+  <script defer src="butterflies.js?v=12"></script>
+  <script defer src="ascii-webgl.js?v=12"></script>
+  <script defer src="app.js?v=12"></script>
 </body>
 
 </html>

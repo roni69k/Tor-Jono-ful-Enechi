@@ -68,44 +68,178 @@
     [0, 2, 4, 5].forEach((n, i) => setTimeout(() => playChime(n, 0.045), i * 70));
   }
 
+  // Code-point safe truncation so emojis (surrogate pairs) and Hindi/Bengali letters never split
   function clean(str, max, fallback) {
     if (typeof str !== 'string') return fallback;
-    const t = str.trim().slice(0, max);
+    const t = Array.from(str.trim()).slice(0, max).join('');
     return t || fallback;
   }
 
-  let hasSharedNote = false;
-  function loadHash() {
-    const raw = window.location.hash.replace(/^#/, '');
-    if (!raw || !raw.includes('=')) return;
+  /* ---- Opaque UTF-8 gift link encoding (no plain-text names or message in URL) ---- */
+  const GIFT_STORE_KEY = 'tjfe_gift_v1';
+  const MASK_BASE = 0xA5;
+
+  function randomSeedByte() {
     try {
-      const p = new URLSearchParams(raw);
-      if (p.has('for')) state.herName = clean(p.get('for'), 32, DEFAULTS.herName);
-      if (p.has('from')) state.fromName = clean(p.get('from'), 32, DEFAULTS.fromName);
-      if (p.has('bangla')) state.bangla = clean(p.get('bangla'), 60, DEFAULTS.bangla);
-      if (p.has('note')) {
-        state.note = clean(p.get('note'), 420, DEFAULTS.note);
-        hasSharedNote = state.note !== DEFAULTS.note;
+      if (window.crypto && window.crypto.getRandomValues) {
+        const b = new Uint8Array(1);
+        window.crypto.getRandomValues(b);
+        return b[0];
       }
-      const sc = p.get('scene');
-      if (sc && VALID_SCENES.includes(sc)) state.scene = sc;
-      const pl = p.get('palette');
-      if (pl && VALID_PALETTES.includes(pl)) state.palette = pl;
+    } catch (_) {}
+    return Math.floor(Math.random() * 256);
+  }
+
+  function xorMask(bytes, seed) {
+    const out = new Uint8Array(bytes.length);
+    for (let i = 0; i < bytes.length; i++) {
+      out[i] = bytes[i] ^ ((seed * 31 + i * 17 + MASK_BASE) & 0xFF);
+    }
+    return out;
+  }
+
+  function bytesToBase64Url(bytes) {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function base64UrlToBytes(str) {
+    const padLen = (4 - (str.length % 4)) % 4;
+    const b64 = str.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat(padLen);
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+  }
+
+  function encodeGiftToken(src, fixedSeed) {
+    const payload = {};
+    if (src.herName !== DEFAULTS.herName) payload.f = src.herName;
+    if (src.fromName !== DEFAULTS.fromName) payload.s = src.fromName;
+    if (src.bangla !== DEFAULTS.bangla) payload.b = src.bangla;
+    if (src.note !== DEFAULTS.note) payload.n = src.note;
+    if (src.scene !== DEFAULTS.scene) payload.sc = src.scene;
+    if (src.palette !== DEFAULTS.palette) payload.pl = src.palette;
+    if (Object.keys(payload).length === 0) return '';
+
+    const rawBytes = new TextEncoder().encode(JSON.stringify(payload));
+    const seed = fixedSeed != null ? (fixedSeed & 0xFF) : randomSeedByte();
+    const masked = xorMask(rawBytes, seed);
+    const packed = new Uint8Array(masked.length + 1);
+    packed[0] = seed;
+    packed.set(masked, 1);
+    return bytesToBase64Url(packed);
+  }
+
+  function decodeGiftToken(token) {
+    if (!token || typeof token !== 'string') return null;
+    try {
+      const packed = base64UrlToBytes(token);
+      if (packed.length < 2) return null;
+      const seed = packed[0];
+      const unmasked = xorMask(packed.subarray(1), seed);
+      const json = new TextDecoder('utf-8', { fatal: false }).decode(unmasked);
+      const obj = JSON.parse(json);
+      return obj && typeof obj === 'object' ? obj : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function saveGiftSession() {
+    try {
+      const token = encodeGiftToken(state);
+      if (token) window.sessionStorage.setItem(GIFT_STORE_KEY, token);
+      else window.sessionStorage.removeItem(GIFT_STORE_KEY);
     } catch (_) {}
   }
 
-  function buildShareUrl(overrides) {
+  function stripUrlHash() {
+    try {
+      if (window.location.hash) {
+        const cleanUrl = window.location.pathname + window.location.search;
+        window.history.replaceState(null, '', cleanUrl);
+      }
+    } catch (_) {}
+  }
+
+  function hasCustomGift() {
+    return (
+      state.herName !== DEFAULTS.herName ||
+      state.fromName !== DEFAULTS.fromName ||
+      state.note !== DEFAULTS.note
+    );
+  }
+
+  let hasSharedNote = false;
+  let messageCardDismissed = false;
+
+  function applyGiftObject(obj) {
+    if (!obj) return;
+    if (typeof obj.f === 'string') state.herName = clean(obj.f, 40, DEFAULTS.herName);
+    if (typeof obj.s === 'string') state.fromName = clean(obj.s, 40, DEFAULTS.fromName);
+    if (typeof obj.b === 'string') state.bangla = clean(obj.b, 80, DEFAULTS.bangla);
+    if (typeof obj.n === 'string') {
+      state.note = clean(obj.n, 500, DEFAULTS.note);
+      hasSharedNote = state.note !== DEFAULTS.note;
+    }
+    if (obj.sc && VALID_SCENES.includes(obj.sc)) state.scene = obj.sc;
+    if (obj.pl && VALID_PALETTES.includes(obj.pl)) state.palette = obj.pl;
+  }
+
+  function loadHash(preferSession) {
+    const raw = window.location.hash.replace(/^#/, '');
+    if (raw && raw.includes('=')) {
+      try {
+        const p = new URLSearchParams(raw);
+        if (p.has('g')) {
+          const decoded = decodeGiftToken(p.get('g'));
+          if (decoded) {
+            applyGiftObject(decoded);
+            messageCardDismissed = false;
+            saveGiftSession();
+          }
+          stripUrlHash();
+          return true;
+        }
+        // Backwards compatibility for legacy plain-text share links (then immediately stripped!)
+        const legacy = {};
+        if (p.has('for')) legacy.f = p.get('for');
+        if (p.has('from')) legacy.s = p.get('from');
+        if (p.has('bangla')) legacy.b = p.get('bangla');
+        if (p.has('note')) legacy.n = p.get('note');
+        if (p.has('scene')) legacy.sc = p.get('scene');
+        if (p.has('palette')) legacy.pl = p.get('palette');
+        if (Object.keys(legacy).length > 0) {
+          applyGiftObject(legacy);
+          messageCardDismissed = false;
+          saveGiftSession();
+          stripUrlHash();
+          return true;
+        }
+      } catch (_) {}
+    }
+    if (preferSession) {
+      try {
+        const saved = window.sessionStorage.getItem(GIFT_STORE_KEY);
+        if (saved) {
+          const decoded = decodeGiftToken(saved);
+          if (decoded) {
+            applyGiftObject(decoded);
+            return true;
+          }
+        }
+      } catch (_) {}
+    }
+    return false;
+  }
+
+  function buildShareUrl(overrides, fixedSeed) {
     const src = Object.assign({}, state, overrides || {});
-    const p = new URLSearchParams();
-    if (src.herName !== DEFAULTS.herName) p.set('for', src.herName);
-    if (src.fromName !== DEFAULTS.fromName) p.set('from', src.fromName);
-    if (src.bangla !== DEFAULTS.bangla) p.set('bangla', src.bangla);
-    if (src.note !== DEFAULTS.note) p.set('note', src.note);
-    if (src.scene !== DEFAULTS.scene) p.set('scene', src.scene);
-    if (src.palette !== DEFAULTS.palette) p.set('palette', src.palette);
-    const qs = p.toString();
+    const token = encodeGiftToken(src, fixedSeed);
     const base = window.location.href.split('#')[0];
-    return qs ? `${base}#${qs}` : base;
+    return token ? `${base}#g=${token}` : base;
   }
 
   async function copyText(text) {
@@ -128,7 +262,7 @@
     }
   }
 
-  loadHash();
+  loadHash(true);
 
   const app = new window.WebGLAsciiFlowers(document.getElementById('glCanvas'), {
     scene: state.scene,
@@ -144,6 +278,10 @@
 
   const heroFor = document.getElementById('heroFor');
   const heroBangla = document.getElementById('heroBangla');
+  const messageCard = document.getElementById('messageCard');
+  const cardFor = document.getElementById('cardFor');
+  const cardBody = document.getElementById('cardBody');
+  const cardSign = document.getElementById('cardSign');
   const noteGreeting = document.getElementById('noteGreeting');
   const noteBody = document.getElementById('noteBody');
   const noteSign = document.getElementById('noteSign');
@@ -167,8 +305,20 @@
     noteGreeting.textContent = `for ${state.herName}`;
     noteBody.textContent = state.note;
     noteSign.textContent = `— ${state.fromName}`;
+
+    // Show the floating on-screen custom message card when personalized (unless dismissed)
+    cardFor.textContent = `for ${state.herName}`;
+    cardBody.textContent = state.note;
+    cardSign.textContent = `— ${state.fromName}`;
+    messageCard.hidden = !hasCustomGift() || messageCardDismissed;
+
     replayBtn.textContent = state.scene === 'bouquet' ? 'assemble' : 'bloom';
   }
+
+  document.getElementById('closeMessageCard').addEventListener('click', () => {
+    messageCardDismissed = true;
+    messageCard.hidden = true;
+  });
 
   function setScene(sc) {
     if (!VALID_SCENES.includes(sc)) return;
@@ -349,12 +499,14 @@
 
   editNoteForm.addEventListener('submit', (e) => {
     e.preventDefault();
-    state.herName = clean(document.getElementById('inputHerName').value, 32, DEFAULTS.herName);
-    state.fromName = clean(document.getElementById('inputFromName').value, 32, DEFAULTS.fromName);
-    state.bangla = clean(document.getElementById('inputBangla').value, 60, DEFAULTS.bangla);
-    state.note = clean(document.getElementById('inputNote').value, 420, DEFAULTS.note);
+    state.herName = clean(document.getElementById('inputHerName').value, 40, DEFAULTS.herName);
+    state.fromName = clean(document.getElementById('inputFromName').value, 40, DEFAULTS.fromName);
+    state.bangla = clean(document.getElementById('inputBangla').value, 80, DEFAULTS.bangla);
+    state.note = clean(document.getElementById('inputNote').value, 500, DEFAULTS.note);
+    messageCardDismissed = false;
+    saveGiftSession();
+    stripUrlHash();
     syncText();
-    try { window.history.replaceState(null, '', buildShareUrl()); } catch (_) {}
     showReadView();
     noteStatus.textContent = 'updated — click copy link to share';
     app.spawnPetalBurst(42);
@@ -384,7 +536,8 @@
 
   const shareDraft = {
     scene: state.scene,
-    palette: state.palette
+    palette: state.palette,
+    seed: randomSeedByte()
   };
 
   if (typeof navigator.share === 'function') {
@@ -395,10 +548,10 @@
     return {
       scene: shareDraft.scene,
       palette: shareDraft.palette,
-      herName: clean(shareHerName.value, 32, DEFAULTS.herName),
-      fromName: clean(shareFromName.value, 32, DEFAULTS.fromName),
-      bangla: clean(shareBangla.value, 60, DEFAULTS.bangla),
-      note: clean(shareNote.value, 420, DEFAULTS.note)
+      herName: clean(shareHerName.value, 40, DEFAULTS.herName),
+      fromName: clean(shareFromName.value, 40, DEFAULTS.fromName),
+      bangla: clean(shareBangla.value, 80, DEFAULTS.bangla),
+      note: clean(shareNote.value, 500, DEFAULTS.note)
     };
   }
 
@@ -414,12 +567,13 @@
       b.setAttribute('aria-pressed', String(on));
     });
     shareSelectedLabel.textContent = shareDraft.scene;
-    shareUrlOutput.value = buildShareUrl(readShareDraftOverrides());
+    shareUrlOutput.value = buildShareUrl(readShareDraftOverrides(), shareDraft.seed);
   }
 
   document.getElementById('openShareBtn').addEventListener('click', () => {
     shareDraft.scene = state.scene;
     shareDraft.palette = state.palette;
+    shareDraft.seed = randomSeedByte();
     shareHerName.value = state.herName === DEFAULTS.herName ? '' : state.herName;
     shareFromName.value = state.fromName === DEFAULTS.fromName ? '' : state.fromName;
     shareBangla.value = state.bangla;
@@ -481,14 +635,14 @@
 
   [shareHerName, shareFromName, shareBangla, shareNote].forEach((el) => {
     el.addEventListener('input', () => {
-      shareUrlOutput.value = buildShareUrl(readShareDraftOverrides());
+      shareUrlOutput.value = buildShareUrl(readShareDraftOverrides(), shareDraft.seed);
     });
   });
 
   shareUrlOutput.addEventListener('click', () => shareUrlOutput.select());
 
   shareCopyBtn.addEventListener('click', async () => {
-    const url = buildShareUrl(readShareDraftOverrides());
+    const url = buildShareUrl(readShareDraftOverrides(), shareDraft.seed);
     shareUrlOutput.value = url;
     const ok = await copyText(url);
     shareStatus.textContent = ok ? `copied ${shareDraft.scene} link — ready to send` : 'select and copy the link above';
@@ -497,7 +651,7 @@
 
   shareNativeBtn.addEventListener('click', async () => {
     const draft = readShareDraftOverrides();
-    const url = buildShareUrl(draft);
+    const url = buildShareUrl(draft, shareDraft.seed);
     const label = draft.scene === 'bouquet' ? 'a flower bouquet' : `a ${draft.scene}`;
     try {
       await navigator.share({
@@ -517,10 +671,12 @@
     state.fromName = draft.fromName;
     state.bangla = draft.bangla;
     state.note = draft.note;
+    messageCardDismissed = false;
     if (draft.palette !== state.palette) setPalette(draft.palette);
     if (draft.scene !== state.scene) setScene(draft.scene);
     else syncText();
-    try { window.history.replaceState(null, '', buildShareUrl()); } catch (_) {}
+    saveGiftSession();
+    stripUrlHash();
     if (typeof shareDialog.close === 'function') shareDialog.close();
     else shareDialog.removeAttribute('open');
     app.spawnPetalBurst(42);
@@ -533,12 +689,13 @@
   });
 
   window.addEventListener('hashchange', () => {
+    if (!window.location.hash) return;
     hasSharedNote = false;
     state.herName = DEFAULTS.herName;
     state.fromName = DEFAULTS.fromName;
     state.bangla = DEFAULTS.bangla;
     state.note = DEFAULTS.note;
-    loadHash();
+    loadHash(false);
     openNoteBtn.classList.toggle('has-unread', hasSharedNote);
     document.body.setAttribute('data-palette', state.palette);
     app.setPalette(state.palette);

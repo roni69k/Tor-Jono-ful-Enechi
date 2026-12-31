@@ -5,6 +5,8 @@
 :root {
   --font-mono: 'JetBrains Mono', 'Cascadia Mono', 'SFMono-Regular', 'Consolas', monospace;
   --font-bengali: 'Noto Sans Bengali', 'Nirmala UI', sans-serif;
+  --font-hindi: 'Noto Sans Devanagari', 'Nirmala UI', sans-serif;
+  --font-msg: 'JetBrains Mono', 'Noto Sans Bengali', 'Noto Sans Devanagari', 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', sans-serif;
 
   --bg-void: #040208;
   --text-primary: #fdf6fb;
@@ -163,8 +165,10 @@ textarea {
 
 .title-for {
   margin: 0 0 0.18rem;
+  font-family: var(--font-msg);
   font-size: 0.78rem;
   color: var(--neon-secondary);
+  overflow-wrap: anywhere;
 }
 
 .title-main {
@@ -181,10 +185,11 @@ textarea {
 
 .title-sub {
   margin: 0.22rem 0 0;
-  font-family: var(--font-bengali);
+  font-family: var(--font-msg);
   font-size: clamp(0.82rem, 1.3vw, 0.96rem);
   color: var(--neon-hot);
   opacity: 0.88;
+  overflow-wrap: anywhere;
 }
 
 .top-capsule {
@@ -243,6 +248,78 @@ textarea {
 .glass-btn--accent:hover {
   color: var(--text-primary);
   background: rgba(255, 217, 125, 0.16);
+}
+
+/* On-Screen Custom Message Card */
+.message-card {
+  position: fixed;
+  left: 50%;
+  bottom: clamp(4.75rem, 9.5vh, 5.65rem);
+  transform: translateX(-50%);
+  z-index: 11;
+  width: min(calc(100% - 1.5rem), 520px);
+  max-height: 26dvh;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 0.78rem 1rem 0.72rem;
+  border-radius: 20px;
+  background: var(--glass-bg-panel);
+  font-family: var(--font-msg);
+}
+
+.message-card::-webkit-scrollbar {
+  display: none;
+}
+
+.message-card[hidden] {
+  display: none;
+}
+
+.message-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.3rem;
+}
+
+.message-card-for {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--neon-secondary);
+  overflow-wrap: anywhere;
+}
+
+.message-card-close {
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 1rem;
+  line-height: 1;
+  padding: 0.1rem 0.28rem;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.message-card-close:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.message-card-body {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.65;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.message-card-sign {
+  margin: 0.42rem 0 0;
+  font-size: 0.78rem;
+  color: var(--neon-gold);
+  overflow-wrap: anywhere;
 }
 
 /* Bottom Dock */
@@ -519,16 +596,20 @@ input[type="range"]::-moz-range-thumb {
 
 .note-body {
   margin: 0;
+  font-family: var(--font-msg);
   font-size: 0.95rem;
   line-height: 1.78;
   color: var(--text-primary);
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .note-sign {
   margin: 1rem 0 0;
+  font-family: var(--font-msg);
   font-size: 0.9rem;
   color: var(--neon-gold);
+  overflow-wrap: anywhere;
 }
 
 .dialog-actions {
@@ -559,6 +640,7 @@ input[type="range"]::-moz-range-thumb {
   border: 1px solid rgba(255, 255, 255, 0.16);
   background: rgba(8, 4, 14, 0.46);
   color: var(--text-primary);
+  font-family: var(--font-msg);
   font-size: 0.88rem;
 }
 
@@ -587,6 +669,12 @@ input[type="range"]::-moz-range-thumb {
   .title-sub { font-size: 0.78rem; }
   .glass-btn { padding: 0.42rem 0.66rem; font-size: 0.76rem; }
   .hud-bottom { width: calc(100% - 1rem); max-width: 390px; }
+  .message-card {
+    bottom: 6.55rem;
+    max-height: 22dvh;
+    padding: 0.68rem 0.86rem 0.62rem;
+  }
+  .message-card-body { font-size: 0.82rem; line-height: 1.55; }
   .dock-capsule {
     width: 100%;
     flex-wrap: wrap;

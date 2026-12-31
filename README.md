@@ -20,7 +20,7 @@ A full-screen **Three.js 3D glowing neon flowers** experience piped live through
 
 - **Drag** full 360° around front, side, and back · **Scroll** to zoom · **Click/Tap** for 3D petal burst · **Double-click** to reset
 - **Bottom liquid glass dock**: switch flowers, replay **`assemble`** / **`bloom`**, trigger **`petals`**
-- **Top-right glass capsule**: **`note`** (read & personalize), **`share`** (pick any flower or bouquet — prompted from `bouquet`, pre-selected from any other flower — add a custom message/names/glow color, copy link, preview, or native mobile share), **`sound`** (optional chimes, off by default), **`tune`** (`glow color`, `ascii size`, `neon bloom`, `glyphs`, `butterflies`, `raw 3d` peek, `scanlines`, `reset`, `save png`)
+- **Top-right glass capsule**: **`note`** (read & personalize), **`share`** (pick any flower or bouquet — prompted from `bouquet`, pre-selected from any other flower — add a custom message in English/Hindi/Bengali/digits/symbols/emoji, copy opaque `#g=...` share link with no plain-text names or message in the URL, preview in an on-screen glass message card, or native mobile share), **`sound`** (optional chimes, off by default), **`tune`** (`glow color`, `ascii size`, `neon bloom`, `glyphs`, `butterflies`, `raw 3d` peek, `scanlines`, `reset`, `save png`)
 
 ## Run
 
