@@ -1061,9 +1061,50 @@
   /* --------------------------------------------------------------------------
      5 Scene Builders
      -------------------------------------------------------------------------- */
+  function createSatinRibbonTexture() {
+    if (TEX_CACHE.satin_gold) return TEX_CACHE.satin_gold;
+    const size = 128;
+    const cCanvas = document.createElement('canvas');
+    cCanvas.width = size; cCanvas.height = size;
+    const ctx = cCanvas.getContext('2d');
+
+    const bCanvas = document.createElement('canvas');
+    bCanvas.width = size; bCanvas.height = size;
+    const bCtx = bCanvas.getContext('2d');
+
+    // Crosswise stitched satin hem -> dark antique gold -> luminous champagne silk sheen center
+    const grad = ctx.createLinearGradient(0, 0, 0, size);
+    grad.addColorStop(0.0, '#7a4e08');
+    grad.addColorStop(0.08, '#c98e1b');
+    grad.addColorStop(0.32, '#f5c84c');
+    grad.addColorStop(0.5, '#fff0a6');
+    grad.addColorStop(0.68, '#f0ba38');
+    grad.addColorStop(0.92, '#c28618');
+    grad.addColorStop(1.0, '#724806');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, size, size);
+
+    // Subtle longitudinal silk shimmer threads
+    for (let i = 0; i < 24; i++) {
+      const y = (i / 24) * size;
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(255,248,210,0.08)' : 'rgba(90,52,0,0.08)';
+      ctx.fillRect(0, y, size, 2);
+    }
+
+    bCtx.fillStyle = '#808080';
+    bCtx.fillRect(0, 0, size, size);
+    bCtx.fillStyle = '#d8d8d8';
+    bCtx.fillRect(0, 8, size, 4);
+    bCtx.fillRect(0, size - 12, size, 4);
+
+    const map = new THREE.CanvasTexture(cCanvas);
+    const bumpMap = new THREE.CanvasTexture(bCanvas);
+    TEX_CACHE.satin_gold = { map, bumpMap };
+    return TEX_CACHE.satin_gold;
+  }
+
   function buildBouquetScene() {
     const root = new THREE.Group();
-    const parts = [];
     const stemMat = new THREE.MeshStandardMaterial({ color: 0x0e946e, emissive: 0x021c14, emissiveIntensity: 0.12, roughness: 0.5 });
     const leafTex = createLeafTextures();
     const leafMat = new THREE.MeshStandardMaterial({
@@ -1072,25 +1113,165 @@
     });
     const leafGeo = createLeafGeo(1.18, 0.62, true);
 
-    // Helper to grow a TubeGeometry cleanly ring-by-ring with zero allocations
-    function makeGrowableTube(curve, tubularSegs, radius, radialSegs, mat) {
-      const geo = new THREE.TubeGeometry(curve, tubularSegs, radius, radialSegs, false);
-      const totalIndices = geo.index ? geo.index.count : geo.attributes.position.count;
-      const perRing = radialSegs * 6;
+    // Flat curved satin sash wrapping cleanly around the waist (back -> front knot)
+    function makeGrowableSashHalf(side, mat) {
+      const segs = 24;
+      const wSegs = 4;
+      const height = 0.25;
+      const baseR = 0.36;
+      const pos = [], uvs = [], idx = [];
+      for (let i = 0; i <= segs; i++) {
+        const s = i / segs; // 0 = back (PI), 1 = front knot (0)
+        const ang = side * Math.PI * (1 - s);
+        const cx = Math.sin(ang) * baseR;
+        const cz = Math.cos(ang) * baseR;
+        const nx = Math.sin(ang);
+        const nz = Math.cos(ang);
+        for (let j = 0; j <= wSegs; j++) {
+          const v = j / wSegs; // 0..1 across width
+          const vSym = v * 2 - 1;
+          const bulge = (1 - vSym * vSym) * 0.04;
+          const cinch = 1 - Math.sin(s * Math.PI * 0.5) * 0.08;
+          pos.push(cx * cinch + nx * bulge, vSym * height * 0.5 * (0.94 + 0.06 * Math.cos(s * Math.PI)), cz * cinch + nz * bulge);
+          uvs.push(s, v);
+        }
+      }
+      const row = wSegs + 1;
+      for (let i = 0; i < segs; i++) {
+        for (let j = 0; j < wSegs; j++) {
+          const a = i * row + j, b = a + 1, c = (i + 1) * row + j, d = c + 1;
+          idx.push(a, c, b, b, c, d);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
       const mesh = new THREE.Mesh(geo, mat);
+      const perSeg = wSegs * 6;
+      const total = segs * perSeg;
       return {
         mesh,
-        geo,
         setGrow(p) {
-          const clamped = clamp(p, 0, 1);
-          if (clamped <= 0.002) {
-            mesh.visible = false;
-            geo.setDrawRange(0, 0);
-            return;
-          }
+          const c = clamp(p, 0, 1);
+          if (c <= 0.005) { mesh.visible = false; geo.setDrawRange(0, 0); return; }
           mesh.visible = true;
-          const rings = Math.max(1, Math.min(tubularSegs, Math.round(clamped * tubularSegs)));
-          geo.setDrawRange(0, Math.min(totalIndices, rings * perRing));
+          const n = Math.max(1, Math.min(segs, Math.round(c * segs)));
+          geo.setDrawRange(0, Math.min(total, n * perSeg));
+        }
+      };
+    }
+
+    // Sculpted flat teardrop folded satin bow loop (origin directly at knot 0,0,0!)
+    function makeSatinBowLoopGeo(side) {
+      const segs = 26;
+      const wSegs = 4;
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0, 0),
+        new THREE.Vector3(side * 0.28, 0.21, 0.14),
+        new THREE.Vector3(side * 0.72, 0.26, 0.1),
+        new THREE.Vector3(side * 0.8, -0.04, 0.05),
+        new THREE.Vector3(side * 0.42, -0.22, 0.04),
+        new THREE.Vector3(0, -0.02, 0)
+      ]);
+      const pos = [], uvs = [], idx = [];
+      const tmp = new THREE.Vector3();
+      const tan = new THREE.Vector3();
+      const sideVec = new THREE.Vector3();
+      const fwd = new THREE.Vector3(0, 0, 1);
+      for (let i = 0; i <= segs; i++) {
+        const s = i / segs;
+        curve.getPoint(s, tmp);
+        curve.getTangent(s, tan).normalize();
+        sideVec.crossVectors(tan, fwd).normalize();
+        // Narrow pinched at knot, wide plush folded silk at the outer ear!
+        const w = lerp(0.11, 0.34, Math.sin(s * Math.PI));
+        for (let j = 0; j <= wSegs; j++) {
+          const v = j / wSegs;
+          const vSym = v * 2 - 1;
+          const arch = (1 - vSym * vSym) * 0.055 * Math.sin(s * Math.PI);
+          pos.push(
+            tmp.x + sideVec.x * vSym * w * 0.5,
+            tmp.y + sideVec.y * vSym * w * 0.5,
+            tmp.z + sideVec.z * vSym * w * 0.5 + arch
+          );
+          uvs.push(s, v);
+        }
+      }
+      const row = wSegs + 1;
+      for (let i = 0; i < segs; i++) {
+        for (let j = 0; j < wSegs; j++) {
+          const a = i * row + j, b = a + 1, c = (i + 1) * row + j, d = c + 1;
+          idx.push(a, c, b, b, c, d);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      return geo;
+    }
+
+    // Flowing swallowtail V-notched flat satin ribbon tail (origin at knot 0,0,0!)
+    function makeGrowableTail(side, mat) {
+      const segs = 20;
+      const wSegs = 4;
+      const curve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 0.04, -0.04, 0.02),
+        new THREE.Vector3(side * 0.24, -0.44, 0.14),
+        new THREE.Vector3(side * 0.42, -0.88, 0.08),
+        new THREE.Vector3(side * 0.56, -1.24, 0.0)
+      ]);
+      const pos = [], uvs = [], idx = [];
+      const tmp = new THREE.Vector3();
+      const tan = new THREE.Vector3();
+      const right = new THREE.Vector3();
+      const fwd = new THREE.Vector3(0, 0, 1);
+      for (let i = 0; i <= segs; i++) {
+        const s = i / segs;
+        curve.getPoint(s, tmp);
+        curve.getTangent(s, tan).normalize();
+        right.crossVectors(tan, fwd).normalize();
+        const w = lerp(0.12, 0.25, Math.pow(s, 0.7));
+        for (let j = 0; j <= wSegs; j++) {
+          const v = j / wSegs;
+          const vSym = v * 2 - 1;
+          // Classic florist V-notch swallowtail cut at the very bottom!
+          const notch = s > 0.85 ? (1 - Math.abs(vSym)) * 0.16 * ((s - 0.85) / 0.15) : 0;
+          const flutter = Math.sin(s * Math.PI * 2) * 0.03 * vSym;
+          pos.push(
+            tmp.x + right.x * vSym * w * 0.5,
+            tmp.y + right.y * vSym * w * 0.5 + notch,
+            tmp.z + right.z * vSym * w * 0.5 + flutter
+          );
+          uvs.push(s, v);
+        }
+      }
+      const row = wSegs + 1;
+      for (let i = 0; i < segs; i++) {
+        for (let j = 0; j < wSegs; j++) {
+          const a = i * row + j, b = a + 1, c = (i + 1) * row + j, d = c + 1;
+          idx.push(a, c, b, b, c, d);
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      geo.setIndex(idx);
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, mat);
+      const perSeg = wSegs * 6;
+      const total = segs * perSeg;
+      return {
+        mesh,
+        setGrow(p) {
+          const c = clamp(p, 0, 1);
+          if (c <= 0.005) { mesh.visible = false; geo.setDrawRange(0, 0); return; }
+          mesh.visible = true;
+          const n = Math.max(1, Math.min(segs, Math.round(c * segs)));
+          geo.setDrawRange(0, Math.min(total, n * perSeg));
         }
       };
     }
@@ -1104,59 +1285,59 @@
         top: [0, 0.92, 0.14], bot: [0, -2.05, -0.05],
         pos: [0, 1.05, 0.18], rot: [0.42, 0.1, 0], scale: 0.96, petalCount: 32,
         key: 'rose_main', base: '#2e0112', mid: '#f01672', tip: '#ffd2eb',
-        stemDelay: 0.0, bloomDelay: 0.23, splay: 0.0
+        bloomOffset: 0.0, splay: 0.0
       },
       {
         type: 'rose',
         top: [-0.96, 0.56, 0.34], bot: [0.34, -2.0, -0.14],
         pos: [-1.04, 0.62, 0.4], rot: [0.64, -0.45, 0.48], scale: 0.68, petalCount: 22,
         key: 'rose_dark', base: '#24010c', mid: '#c41052', tip: '#ffa8d0',
-        stemDelay: 0.03, bloomDelay: 0.27, splay: 0.22
+        bloomOffset: 0.06, splay: 0.24
       },
       {
         type: 'rose',
         top: [0.96, 0.58, 0.32], bot: [-0.34, -1.98, -0.12],
         pos: [1.04, 0.64, 0.38], rot: [0.62, 0.48, -0.46], scale: 0.7, petalCount: 22,
         key: 'rose_bright', base: '#380218', mid: '#ff388c', tip: '#ffe0f2',
-        stemDelay: 0.05, bloomDelay: 0.31, splay: 0.22
+        bloomOffset: 0.09, splay: 0.24
       },
       {
         type: 'rose',
         top: [-0.62, 0.54, -0.76], bot: [0.22, -1.95, 0.24],
         pos: [-0.66, 0.6, -0.82], rot: [-0.56, -0.95, 0.35], scale: 0.64, petalCount: 22,
         key: 'rose_main', base: '#2e0112', mid: '#f01672', tip: '#ffd2eb',
-        stemDelay: 0.06, bloomDelay: 0.34, splay: 0.2
+        bloomOffset: 0.12, splay: 0.22
       },
       {
         type: 'rose',
         top: [0.64, 0.56, -0.74], bot: [-0.22, -1.95, 0.22],
         pos: [0.68, 0.62, -0.8], rot: [-0.54, 0.92, -0.35], scale: 0.66, petalCount: 22,
         key: 'rose_dark', base: '#24010c', mid: '#c41052', tip: '#ffa8d0',
-        stemDelay: 0.07, bloomDelay: 0.37, splay: 0.2
+        bloomOffset: 0.15, splay: 0.22
       },
       {
         type: 'sakura',
         top: [-0.38, 0.16, 0.78], bot: [0.16, -1.92, -0.2],
         pos: [-0.42, 0.22, 0.88], rot: [1.08, -0.25, 0.25], scale: 0.56,
-        stemDelay: 0.08, bloomDelay: 0.39, splay: 0.19
+        bloomOffset: 0.18, splay: 0.2
       },
       {
         type: 'sakura',
         top: [0.4, 0.18, 0.76], bot: [-0.16, -1.92, -0.18],
         pos: [0.44, 0.24, 0.86], rot: [1.06, 0.25, -0.22], scale: 0.55,
-        stemDelay: 0.09, bloomDelay: 0.42, splay: 0.19
+        bloomOffset: 0.21, splay: 0.2
       },
       {
         type: 'sakura',
         top: [-1.18, 0.14, -0.26], bot: [0.38, -1.94, 0.1],
         pos: [-1.26, 0.18, -0.28], rot: [0.68, -1.2, 0.55], scale: 0.54,
-        stemDelay: 0.1, bloomDelay: 0.44, splay: 0.24
+        bloomOffset: 0.23, splay: 0.26
       },
       {
         type: 'sakura',
         top: [1.18, 0.16, -0.24], bot: [-0.38, -1.94, 0.08],
         pos: [1.26, 0.2, -0.26], rot: [0.66, 1.22, -0.52], scale: 0.54,
-        stemDelay: 0.11, bloomDelay: 0.46, splay: 0.24
+        bloomOffset: 0.25, splay: 0.26
       }
     ];
 
@@ -1166,26 +1347,24 @@
       pivot.position.set(0, WAIST_Y, 0);
       root.add(pivot);
 
-      // Full stems are already present from frame 1 (no sprouting out of empty space!)
+      // Full stems are already present from frame 1, ending neatly inside the flower receptacle
+      const stemEndY = b.type === 'rose' ? b.pos[1] - 0.36 * b.scale : b.top[1];
       const curve = new THREE.CatmullRomCurve3([
         new THREE.Vector3(b.bot[0], b.bot[1] - WAIST_Y, b.bot[2]),
         new THREE.Vector3(b.top[0] * 0.2, -0.75 - WAIST_Y, b.top[2] * 0.2),
-        new THREE.Vector3(b.top[0], b.top[1] - WAIST_Y, b.top[2])
+        new THREE.Vector3(b.top[0], stemEndY - WAIST_Y, b.top[2])
       ]);
-      const stem = makeGrowableTube(curve, 22, 0.048, 7, stemMat);
-      stem.setGrow(1);
-      pivot.add(stem.mesh);
+      pivot.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 20, 0.048, 7, false), stemMat));
 
       const flower = b.type === 'rose'
         ? createRose({ scale: b.scale, petalCount: b.petalCount, texKey: b.key, baseHex: b.base, midHex: b.mid, tipHex: b.tip })
         : createSakura({ scale: b.scale });
       const finalPos = new THREE.Vector3(b.pos[0], b.pos[1] - WAIST_Y, b.pos[2]);
-      const budPos = new THREE.Vector3(b.top[0], b.top[1] - WAIST_Y + (b.type === 'rose' ? 0.03 : 0.0), b.top[2]);
+      const budPos = new THREE.Vector3(b.top[0], stemEndY - WAIST_Y + (b.type === 'rose' ? 0.16 * b.scale : 0.0), b.top[2]);
       flower.group.position.copy(finalPos);
       flower.group.rotation.set(b.rot[0], b.rot[1], b.rot[2]);
       pivot.add(flower.group);
 
-      // Horizontal tangent axis that gently tilts each stem+blossom outward before ribbon ties
       const radial = new THREE.Vector3(b.top[0], 0, b.top[2]);
       const axis = radial.lengthSq() > 0.001
         ? new THREE.Vector3().crossVectors(upVec, radial.normalize()).normalize()
@@ -1194,19 +1373,17 @@
       stemUnits.push({
         pivot,
         axis,
-        splay: b.splay * 0.45,
-        stem,
+        splay: b.splay,
         flower,
         budPos,
         finalPos,
         targetScale: b.scale,
         targetRotX: b.rot[0],
-        // Stagger gently so hero rose leads, outer roses & sakura follow organically
-        bloomOffset: b.type === 'rose' ? (b.bloomDelay - 0.23) * 0.9 : 0.1 + (b.bloomDelay - 0.39) * 1.1
+        bloomOffset: b.bloomOffset
       });
     });
 
-    // Growing collar leaves placed relative to waist so they gather slightly with the ribbon
+    // Growing collar leaves placed around the bouquet waist
     const leavesGroup = new THREE.Group();
     leavesGroup.position.set(0, WAIST_Y, 0);
     root.add(leavesGroup);
@@ -1221,98 +1398,94 @@
       collarLeaves.push({
         obj: lg,
         angle: a,
-        delay: 0.1 + (i % 5) * 0.032 + (i >= 5 ? 0.02 : 0),
-        targetScale: 0.95
+        delay: 0.12 + (i % 5) * 0.036 + (i >= 5 ? 0.02 : 0),
+        targetScale: 0.96
       });
     }
 
-    // Gold satin ribbon: arrives & sweeps tightly around waist BEFORE full bloom -> knots -> loops -> tails
+    // Real flat gold satin ribbon: sash wraps waist -> folded knot cinches -> teardrop bow ears open -> notched tails drape
+    const satinTex = createSatinRibbonTexture();
+    const satinMat = new THREE.MeshStandardMaterial({
+      map: satinTex.map,
+      bumpMap: satinTex.bumpMap,
+      bumpScale: 0.04,
+      side: THREE.DoubleSide,
+      roughness: 0.32,
+      metalness: 0.58,
+      emissive: new THREE.Color(0x523400),
+      emissiveIntensity: 0.2
+    });
+
     const ribbonGroup = new THREE.Group();
     ribbonGroup.position.set(0, WAIST_Y, 0);
-    const goldMat = new THREE.MeshStandardMaterial({ color: 0xe6b43a, emissive: 0x5c3c00, emissiveIntensity: 0.18, roughness: 0.35, metalness: 0.55 });
-    const collarParts = [];
+    const sashParts = [];
     const bowLoops = [];
     const ribbonTails = [];
 
     [-1, 1].forEach((side) => {
-      const halfCollarCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0, 0, -0.36),
-        new THREE.Vector3(side * 0.32, 0, -0.22),
-        new THREE.Vector3(side * 0.38, 0, 0.04),
-        new THREE.Vector3(side * 0.28, 0, 0.29),
-        new THREE.Vector3(0, 0, 0.38)
-      ]);
-      const hc = makeGrowableTube(halfCollarCurve, 18, 0.078, 10, goldMat);
-      ribbonGroup.add(hc.mesh);
-      collarParts.push(hc);
+      const sh = makeGrowableSashHalf(side, satinMat);
+      ribbonGroup.add(sh.mesh);
+      sashParts.push(sh);
 
-      const loopCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0, 0, 0.38),
-        new THREE.Vector3(side * 0.48, 0.28, 0.56),
-        new THREE.Vector3(side * 0.72, -0.02, 0.48),
-        new THREE.Vector3(side * 0.36, -0.18, 0.44),
-        new THREE.Vector3(0, 0, 0.38)
-      ]);
-      const lp = makeGrowableTube(loopCurve, 22, 0.055, 8, goldMat);
-      ribbonGroup.add(lp.mesh);
-      bowLoops.push(lp);
+      const loopMesh = new THREE.Mesh(makeSatinBowLoopGeo(side), satinMat);
+      loopMesh.position.set(0, 0, 0.44);
+      ribbonGroup.add(loopMesh);
+      bowLoops.push({ mesh: loopMesh, side });
 
-      const tailCurve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(side * 0.06, -0.05, 0.38),
-        new THREE.Vector3(side * 0.34, -0.58, 0.46),
-        new THREE.Vector3(side * 0.56, -1.16, 0.34)
-      ]);
-      const tl = makeGrowableTube(tailCurve, 18, 0.045, 7, goldMat);
+      const tl = makeGrowableTail(side, satinMat);
+      tl.mesh.position.set(0, -0.02, 0.45);
       ribbonGroup.add(tl.mesh);
-      ribbonTails.push(tl);
+      ribbonTails.push({ tail: tl, side });
     });
 
-    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.115, 12, 10), goldMat);
-    knot.position.set(0, 0, 0.38);
+    // Sculpted slightly pinched satin knot wrap (not a marble ball!)
+    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.125, 16, 12), satinMat);
+    knot.scale.set(1.05, 1.32, 0.72);
+    knot.position.set(0, 0, 0.45);
     ribbonGroup.add(knot);
     root.add(ribbonGroup);
 
     const smoothSine = (x) => 0.5 - 0.5 * Math.cos(Math.PI * x);
-    const easeOutQuad = (x) => 1 - (1 - x) * (1 - x);
+    const easeOutCubic = (x) => 1 - Math.pow(1 - x, 3);
 
     root.position.y = 0.08;
     return {
       group: root,
-      duration: 5.2,
+      duration: 5.0,
       defaultPhi: 1.4,
       setProgress(t) {
         const p = clamp(t, 0, 1);
 
-        // Stems gently gather tighter as the ribbon wraps around (t = 0.44 -> 0.64)
-        const gatherT = clamp((p - 0.44) / 0.2, 0, 1);
+        // Subtle florist turntable turn while assembling & tying (settles straight front at t = 1.0)
+        root.rotation.y = lerp(-0.32, 0, smoothSine(p));
+
+        // Gather stems inward noticeably right as the gold satin sash wraps around (t = 0.44 -> 0.66)
+        const gatherT = clamp((p - 0.44) / 0.22, 0, 1);
         const gatherEase = smoothSine(gatherT);
 
-        // 1) Flowers are ALREADY present from t=0 as tight buds, then grow & bloom continuously all the way to t=1.0
+        // 1) All flowers are already on their stems from frame 1 as tight small buds (0.34x -> 1.0x),
+        //    growing & blooming continuously all the way past the ribbon tie to full bloom at t = 1.0!
         for (let i = 0; i < stemUnits.length; i++) {
           const u = stemUnits[i];
-          u.stem.setGrow(1);
-
           if (u.splay > 0) {
             u.pivot.quaternion.setFromAxisAngle(u.axis, u.splay * (1 - gatherEase));
           }
-
-          // Continuous botanical growth & petal-by-petal bloom (no abrupt popping, visibly still opening during ribbon tie!)
           const flowerT = clamp((p - u.bloomOffset) / (1.0 - u.bloomOffset), 0, 1);
           const growEase = smoothSine(flowerT);
-          const bloomEase = Math.pow(smoothSine(flowerT), 1.45);
+          const bloomEase = Math.pow(smoothSine(flowerT), 1.4);
 
           u.flower.group.visible = true;
           u.flower.group.position.lerpVectors(u.budPos, u.finalPos, growEase);
-          u.flower.group.scale.setScalar(lerp(0.54, 1.0, growEase) * u.targetScale);
-          u.flower.group.rotation.x = lerp(u.targetRotX * 0.55, u.targetRotX, bloomEase);
+          u.flower.group.scale.setScalar(lerp(0.36, 1.0, growEase) * u.targetScale);
+          u.flower.group.rotation.x = lerp(u.targetRotX * 0.45, u.targetRotX, bloomEase);
           u.flower.setBloom(bloomEase);
         }
 
-        // 2) Leaves sprout right from the stem cluster & unfurl alongside the flowers (t = 0.10 -> 0.78)
-        leavesGroup.scale.set(lerp(1.08, 1.0, gatherEase), 1.0, lerp(1.08, 1.0, gatherEase));
+        // 2) Emerald collar leaves sprout from the stem cluster & fan open alongside the flowers (t = 0.12 -> 0.68)
+        leavesGroup.scale.set(lerp(1.18, 1.0, gatherEase), 1.0, lerp(1.18, 1.0, gatherEase));
         for (let i = 0; i < collarLeaves.length; i++) {
           const lf = collarLeaves[i];
-          const lt = clamp((p - lf.delay) / 0.56, 0, 1);
+          const lt = clamp((p - lf.delay) / 0.46, 0, 1);
           if (lt <= 0.015) {
             lf.obj.visible = false;
           } else {
@@ -1320,36 +1493,52 @@
             const r = lerp(0.14, 0.36, le);
             lf.obj.visible = true;
             lf.obj.position.set(Math.cos(lf.angle) * r, lerp(-0.34, -0.18, le) - WAIST_Y, Math.sin(lf.angle) * r);
-            lf.obj.scale.setScalar(lerp(0.05, lf.targetScale, le));
-            lf.obj.rotation.x = lerp(-0.82, 0.32, le);
+            lf.obj.scale.setScalar(lerp(0.06, lf.targetScale, le));
+            lf.obj.rotation.x = lerp(-0.85, 0.32, le);
           }
         }
 
-        // 3) Before full bloom (~55-75% bloomed), ribbon sweeps in from back/sides & cinches around stems
-        const collarT = clamp((p - 0.44) / 0.18, 0, 1);
-        const collarEase = smoothSine(collarT);
-        const cinch = lerp(1.26, 1.0, collarEase);
+        // 3) Before full bloom (~50-68% open), the flat gold sash wraps around from back to front & cinches tight!
+        const sashT = clamp((p - 0.44) / 0.2, 0, 1);
+        const sashEase = smoothSine(sashT);
+        const cinch = lerp(1.38, 1.0, sashEase);
         ribbonGroup.scale.set(cinch, 1.0, cinch);
-        for (let i = 0; i < collarParts.length; i++) collarParts[i].setGrow(collarEase);
+        for (let i = 0; i < sashParts.length; i++) sashParts[i].setGrow(sashEase);
 
-        // 4) Central gold knot ties smoothly at the front (t = 0.58 -> 0.67)
-        const knotT = clamp((p - 0.58) / 0.09, 0, 1);
-        if (knotT <= 0.002) {
+        // 4) Central folded satin knot tightens across the front (t = 0.60 -> 0.68)
+        const knotT = clamp((p - 0.6) / 0.08, 0, 1);
+        if (knotT <= 0.005) {
           knot.visible = false;
         } else {
           knot.visible = true;
-          knot.scale.setScalar(Math.max(0.01, smoothSine(knotT)));
+          const ke = easeOutCubic(knotT);
+          knot.scale.set(lerp(0.1, 1.05, ke), lerp(0.1, 1.32, ke), lerp(0.1, 0.72, ke));
         }
 
-        // 5) Bow loops pull open smoothly from the knot (t = 0.64 -> 0.79)
-        const loopT = clamp((p - 0.64) / 0.15, 0, 1);
-        const loopEase = smoothSine(loopT);
-        for (let i = 0; i < bowLoops.length; i++) bowLoops[i].setGrow(loopEase);
+        // 5) Flat teardrop bow loops puff & pull gracefully outward from the knot (zero cut-off tube worms!)
+        const loopT = clamp((p - 0.65) / 0.16, 0, 1);
+        if (loopT <= 0.005) {
+          for (let i = 0; i < bowLoops.length; i++) bowLoops[i].mesh.visible = false;
+        } else {
+          const le = easeOutCubic(loopT);
+          for (let i = 0; i < bowLoops.length; i++) {
+            const bl = bowLoops[i];
+            bl.mesh.visible = true;
+            bl.mesh.scale.set(lerp(0.05, 1.0, le), lerp(0.2, 1.0, le), lerp(0.2, 1.0, le));
+            bl.mesh.rotation.y = bl.side * lerp(-0.55, 0.0, le);
+            bl.mesh.rotation.z = bl.side * lerp(-0.28, 0.0, le);
+          }
+        }
 
-        // 6) Flowing satin tails drape downward (t = 0.71 -> 0.87) while flowers finish opening to 100%
+        // 6) Swallowtail satin tails unfurl smoothly downward with a soft sway settle (t = 0.71 -> 0.87)
         const tailT = clamp((p - 0.71) / 0.16, 0, 1);
         const tailEase = smoothSine(tailT);
-        for (let i = 0; i < ribbonTails.length; i++) ribbonTails[i].setGrow(tailEase);
+        const sway = Math.sin(tailT * Math.PI) * 0.12;
+        for (let i = 0; i < ribbonTails.length; i++) {
+          const rt = ribbonTails[i];
+          rt.tail.setGrow(tailEase);
+          rt.tail.mesh.rotation.z = rt.side * sway;
+        }
       }
     };
   }
