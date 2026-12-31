@@ -258,9 +258,18 @@
       coreLight.position.set(0, 0.45, 0.6);
       this.scene.add(coreLight);
 
-      // Orbiting 3D glowing cyan & magenta butterflies only (no extra floating objects)
+      // Orbiting 3D glowing multi-species butterflies
       this.flock = global.ButterflyFactory ? global.ButterflyFactory.createButterflyFlock(this.scene) : null;
       this.showButterflies = true;
+
+      // Reactive 3D hexagonal snowfall (matches macro crystal photo + sheds snow when overloaded)
+      this.snow = global.SnowFactory ? global.SnowFactory.createSnowSystem(this.scene) : null;
+      this.showSnow = true;
+      this.spinPivot = new THREE.Group();
+      this.scene.add(this.spinPivot);
+      this.spinAngle = 0;
+      this.spinSpeed = 0.22;
+
       this._camRight = new THREE.Vector3();
       this._camUp = new THREE.Vector3();
       this._hoverWorld = new THREE.Vector3();
@@ -571,9 +580,57 @@
       materials.forEach((m) => m.dispose());
     }
 
+    _getSnowZonesForScene(name) {
+      if (name === 'rose') {
+        return [{ x: 0, y: 0.36, z: 0.08, radius: 1.05, capacity: 8 }];
+      }
+      if (name === 'lotus') {
+        return [{ x: 0, y: 0.44, z: 0, radius: 1.38, capacity: 10 }];
+      }
+      if (name === 'sunflower') {
+        return [{ x: 0, y: 0.46, z: 0.08, radius: 1.18, capacity: 9 }];
+      }
+      if (name === 'lily') {
+        return [
+          { x: 0, y: 1.02, z: 0.22, radius: 0.68, capacity: 6 },
+          { x: -1.18, y: 0.40, z: 0.16, radius: 0.62, capacity: 5 },
+          { x: 1.18, y: 0.42, z: 0.14, radius: 0.62, capacity: 5 }
+        ];
+      }
+      if (name === 'tulip') {
+        return [
+          { x: 0, y: 1.24, z: 0.16, radius: 0.56, capacity: 6 },
+          { x: -1.06, y: 0.84, z: 0.24, radius: 0.50, capacity: 5 },
+          { x: 1.06, y: 0.80, z: 0.18, radius: 0.50, capacity: 5 }
+        ];
+      }
+      if (name === 'sakura' || name === 'shiuli') {
+        return [
+          { x: 0, y: 1.18, z: -0.34, radius: 0.58, capacity: 5 },
+          { x: -1.20, y: 0.72, z: 0.16, radius: 0.56, capacity: 5 },
+          { x: 1.20, y: 0.68, z: 0.12, radius: 0.56, capacity: 5 },
+          { x: 0, y: 0.22, z: 0.44, radius: 0.56, capacity: 5 },
+          { x: -0.74, y: 0.16, z: -0.94, radius: 0.50, capacity: 4 },
+          { x: 0.76, y: 0.18, z: -0.90, radius: 0.50, capacity: 4 }
+        ];
+      }
+      // Bouquet: independent snow-catch dome on each of the 9 flowers!
+      return [
+        { x: 0, y: 1.22, z: 0.18, radius: 0.74, capacity: 7 },
+        { x: -1.04, y: 0.78, z: 0.40, radius: 0.56, capacity: 5 },
+        { x: 1.04, y: 0.80, z: 0.38, radius: 0.56, capacity: 5 },
+        { x: -0.66, y: 0.76, z: -0.82, radius: 0.54, capacity: 5 },
+        { x: 0.68, y: 0.78, z: -0.80, radius: 0.54, capacity: 5 },
+        { x: -0.42, y: 0.34, z: 0.88, radius: 0.44, capacity: 4 },
+        { x: 0.44, y: 0.36, z: 0.86, radius: 0.44, capacity: 4 },
+        { x: -1.26, y: 0.30, z: -0.28, radius: 0.44, capacity: 4 },
+        { x: 1.26, y: 0.32, z: -0.26, radius: 0.44, capacity: 4 }
+      ];
+    }
+
     loadScene(name) {
       if (this.activeObj) {
-        this.scene.remove(this.activeObj.group);
+        this.spinPivot.remove(this.activeObj.group);
       }
       this.opts.scene = name;
       let nextObj = this.sceneCache.get(name);
@@ -592,8 +649,13 @@
 
       this.activeObj = nextObj;
       this.activeObj.group.position.y = nextObj.baseY;
-      this.scene.add(this.activeObj.group);
+      this.spinAngle = 0;
+      this.spinPivot.rotation.y = 0;
+      this.spinPivot.add(this.activeObj.group);
       this.activeBaseY = nextObj.baseY;
+      if (this.snow) {
+        this.snow.setZones(this._getSnowZonesForScene(name), this.activeObj.group);
+      }
       this.resetView();
       this.replayAnimation();
       if (this.flock && !this.opts.reducedMotion) this.flock.flutter(0.65);
@@ -657,9 +719,17 @@
       if (this.flock) this.flock.setVisible(this.showButterflies);
     }
 
+    setSnow(on) {
+      this.showSnow = Boolean(on);
+      if (this.snow) this.snow.setVisible(this.showSnow);
+    }
+
     spawnPetalBurst(count) {
       if (this.flock && !this.opts.reducedMotion) {
         this.flock.scatter(this._burstOrigin, 4.6);
+      }
+      if (this.snow && !this.opts.reducedMotion) {
+        this.snow.shakeAll();
       }
       const paletteHex = [0xff5aa5, 0xffa6d2, 0xffd166, 0x35f5be];
       for (let i = 0; i < count; i++) {
@@ -702,19 +772,36 @@
       );
       this.camera.lookAt(0, -0.05, 0);
 
-      // Update bouquet assemble / flower bloom animation
+      // Update bouquet assemble / flower bloom animation + slow turntable rotation
+      let flowerProgress = 1;
       if (this.activeObj) {
         if (!this.opts.reducedMotion && this.introTime < this.activeObj.duration) {
           this.introTime += dt;
-          const p = Math.min(1, this.introTime / this.activeObj.duration);
-          this.activeObj.setProgress(p);
+          flowerProgress = Math.min(1, this.introTime / this.activeObj.duration);
+          this.activeObj.setProgress(flowerProgress);
         } else if (this.opts.reducedMotion) {
           this.activeObj.setProgress(1);
         }
-        // Soft breathing sway on the whole sculpture
+
+        // Smooth continuous slow rotation for all flowers (pauses gently while dragging)
         if (!this.opts.reducedMotion) {
-          this.activeObj.group.position.y = (this.activeBaseY || 0) + Math.sin(this.time * 1.15) * 0.07;
+          const targetSpeed = (this.isDragging || this.pointers.size > 0) ? 0.0 : 0.22;
+          this.spinSpeed += (targetSpeed - this.spinSpeed) * Math.min(1, dt * 4.5);
+          this.spinAngle += this.spinSpeed * dt;
+          this.spinPivot.rotation.y = this.spinAngle;
         }
+      }
+
+      // Reactive hexagonal snowfall (settles on rotating petals, droops lightly, sheds when overloaded)
+      let snowSag = 0;
+      if (this.snow) {
+        const res = this.snow.update(dt, this.time, this.opts.reducedMotion, flowerProgress);
+        snowSag = (res && res.sagOffset) ? res.sagOffset : 0;
+      }
+
+      // Soft breathing sway + subtle snow-weight droop on the active flower
+      if (this.activeObj && !this.opts.reducedMotion) {
+        this.activeObj.group.position.y = (this.activeBaseY || 0) + Math.sin(this.time * 1.15) * 0.07 - snowSag;
       }
 
       // Orbiting 3D glowing neon butterflies

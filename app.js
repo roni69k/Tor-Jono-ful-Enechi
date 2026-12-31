@@ -32,6 +32,7 @@
     charset: DEFAULTS.charset,
     glow: 0.78,
     butterflies: true,
+    snow: true,
     scanlines: false,
     rawMode: false,
     soundOn: false,
@@ -1102,6 +1103,14 @@
     app.setButterflies(state.butterflies);
     butterfliesToggle.classList.toggle('is-active', state.butterflies);
     butterfliesToggle.setAttribute('aria-pressed', String(state.butterflies));
+  });
+
+  const snowToggle = document.getElementById('snowToggle');
+  snowToggle.addEventListener('click', () => {
+    state.snow = !state.snow;
+    app.setSnow(state.snow);
+    snowToggle.classList.toggle('is-active', state.snow);
+    snowToggle.setAttribute('aria-pressed', String(state.snow));
   });
 
   const rawToggle = document.getElementById('rawToggle');
