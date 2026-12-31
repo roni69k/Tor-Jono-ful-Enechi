@@ -351,19 +351,24 @@
 
     for (let iv = 0; iv <= vSegs; iv++) {
       const v = iv / vSegs;
-      const wEnv = Math.sin(Math.pow(v, 0.56) * Math.PI * 0.92) * (0.34 + 0.72 * Math.pow(v, 0.45));
+      // Broad cupped rose-petal silhouette: narrow claw -> wide rounded shoulders -> soft dome top (no skinny spike!)
+      const baseTaper = 0.24 + 0.76 * Math.pow(Math.min(1, v / 0.58), 0.72);
+      const topRound = v < 0.7 ? 1.0 : Math.sqrt(Math.max(0.08, 1.0 - Math.pow((v - 0.7) / 0.3, 2) * 0.76));
+      const wEnv = baseTaper * topRound;
       for (let iu = 0; iu <= uSegs; iu++) {
         const uNorm = iu / uSegs;
         const u = uNorm * 2 - 1;
         const absU = Math.abs(u);
         const theta = u * (arcWidth * 0.5) * wEnv;
-        const pointBias = tipPoint * Math.exp(-u * u * 3.8) * Math.pow(v, 2.2);
-        const belly = Math.sin(v * Math.PI * 0.85) * flare * (0.35 + 0.65 * (1 - absU * 0.35));
-        const lipRoll = Math.pow(Math.max(0, v - 0.56) / 0.44, 2.15) * lipCurl * (0.55 + 0.45 * (1 - absU * 0.45));
-        const rib = Math.cos(u * 10.0) * 0.012 * Math.sin(v * Math.PI);
-        const ruffle = Math.sin(u * 5.2) * Math.pow(v, 2.6) * 0.025;
+        const pointBias = tipPoint * Math.exp(-u * u * 6.0) * Math.pow(v, 2.5);
+        const shoulderArch = Math.pow(absU, 2.2) * Math.pow(v, 2.0) * height * 0.14;
+        const belly = Math.sin(v * Math.PI * 0.88) * flare * (0.45 + 0.55 * (1 - absU * 0.5));
+        // Classic velvety rose lip roll only on the very top margin (v > 0.74)
+        const lipRoll = Math.pow(Math.max(0, v - 0.74) / 0.26, 2.0) * lipCurl * (0.42 + 0.58 * (1 - absU * 0.45));
+        const rib = Math.cos(u * 10.0) * 0.006 * Math.sin(v * Math.PI);
+        const ruffle = Math.sin(u * 4.2) * Math.pow(v, 2.6) * 0.01;
         const rLocal = radius + belly + lipRoll + ruffle + rib;
-        pos.push(Math.sin(theta) * rLocal, v * height + pointBias - lipRoll * 0.48, Math.cos(theta) * rLocal - radius);
+        pos.push(Math.sin(theta) * rLocal, v * height + pointBias - shoulderArch - lipRoll * 0.45, Math.cos(theta) * rLocal - radius);
         uvs.push(uNorm, v);
       }
     }
@@ -442,10 +447,11 @@
       baseHex,
       midHex,
       tipHex,
-      veinColor: 'rgba(255, 206, 232, 0.48)',
-      shadowVein: 'rgba(30, 0, 12, 0.55)',
-      ribCount: 17
-    }, { roughness: 0.46, bumpScale: 0.08, emissive: new THREE.Color(0x3a051a), emissiveIntensity: 0.14 });
+      veinColor: 'rgba(255, 194, 224, 0.36)',
+      shadowVein: 'rgba(30, 0, 12, 0.6)',
+      ribCount: 17,
+      rimBright: false
+    }, { roughness: 0.52, bumpScale: 0.08, emissive: new THREE.Color(0x2c0314), emissiveIntensity: 0.1 });
 
     const core = new THREE.Mesh(
       new THREE.SphereGeometry(0.11, 10, 8),
@@ -459,15 +465,16 @@
     const hingedPetals = [];
     for (let i = 0; i < petalCount; i++) {
       const layer = i / Math.max(1, petalCount - 1);
-      const baseR = 0.045 + Math.pow(layer, 1.25) * 0.44;
+      // True hybrid tea rose proportions: tight swirling high center, broad rounded petals, modest outer flare
+      const baseR = 0.03 + Math.pow(layer, 1.38) * 0.24;
       const pGeo = createRosePetalGeo({
         uSegs: 11, vSegs: 13,
-        arcWidth: lerp(1.95, 1.16, layer),
+        arcWidth: lerp(2.42, 1.56, layer),
         radius: baseR,
-        height: lerp(0.58, 1.08, Math.pow(layer, 0.72)),
-        flare: lerp(0.08, 0.36, layer),
-        lipCurl: lerp(0.12, 0.42, Math.pow(layer, 1.1)),
-        tipPoint: lerp(0.06, 0.22, layer)
+        height: lerp(0.68, 0.9, Math.pow(layer, 0.78)),
+        flare: lerp(0.018, 0.135, layer),
+        lipCurl: lerp(0.02, 0.18, Math.pow(layer, 1.4)),
+        tipPoint: lerp(0.0, 0.028, layer)
       });
 
       const az = new THREE.Group();
@@ -475,15 +482,22 @@
       const hg = new THREE.Group();
       hg.position.set(0, -layer * 0.14, baseR);
       const mesh = new THREE.Mesh(pGeo, petalMat);
-      mesh.rotation.z = Math.sin(i * 1.9) * 0.06;
+      // Consistent subtle spiral twist creates the signature rose vortex swirl from above
+      mesh.rotation.z = lerp(0.16, 0.06, layer) + Math.sin(i * 1.9) * 0.025;
       hg.add(mesh);
       az.add(hg);
       head.add(az);
 
+      // Progressive stratification: upright spiral heart -> cupped chalice -> softly rolled outer petals (~25°)
+      const openAngle = layer < 0.35
+        ? lerp(-0.18, 0.04, layer / 0.35)
+        : layer < 0.72
+          ? lerp(0.04, 0.26, (layer - 0.35) / 0.37)
+          : lerp(0.26, 0.44, (layer - 0.72) / 0.28);
       hingedPetals.push({
         hinge: hg,
-        closedX: lerp(-0.14, 0.16, layer),
-        openX: lerp(-0.04, 0.88, Math.pow(layer, 1.12)),
+        closedX: lerp(-0.24, 0.0, layer),
+        openX: openAngle,
         delay: layer * 0.58
       });
     }
@@ -503,13 +517,13 @@
     });
     head.add(new THREE.Mesh(new THREE.LatheGeometry(hipPts, 16), leafMat));
 
-    const sepalGeo = createPetalGeo({ uSegs: 5, vSegs: 8, width: 0.28, height: 0.78, cup: 0.12, curlTip: 0.42, pointy: true });
+    const sepalGeo = createPetalGeo({ uSegs: 5, vSegs: 8, width: 0.24, height: 0.68, cup: 0.12, curlTip: 0.34, pointy: true });
     for (let s = 0; s < 5; s++) {
       const az = new THREE.Group();
       az.rotation.y = (s / 5) * Math.PI * 2 + 0.3;
       const hg = new THREE.Group();
-      hg.position.set(0, -0.18, 0.22);
-      hg.rotation.x = 2.04;
+      hg.position.set(0, -0.18, 0.19);
+      hg.rotation.x = 1.94;
       hg.add(new THREE.Mesh(sepalGeo, leafMat));
       az.add(hg);
       head.add(az);
@@ -569,7 +583,7 @@
       setBloom(progress) {
         for (let i = 0; i < hingedPetals.length; i++) {
           const p = hingedPetals[i];
-          const lt = clamp((progress - p.delay) / (1 - 0.58 + 0.04), 0, 1);
+          const lt = clamp((progress - p.delay) / (1 - 0.58), 0, 1);
           p.hinge.rotation.x = lerp(p.closedX, p.openX, 1 - Math.pow(1 - lt, 3));
         }
       }
