@@ -6,7 +6,7 @@ A full-screen **Three.js 3D glowing neon flowers** experience piped live through
 
 ## Flowers (Pure 3D Geometry — Zero Images)
 
-- **`bouquet`** — 9-blossom 3D dome bouquet (hero rose, 4 surrounding roses, 4 sakura blossoms, 9 curved stems, 10 leaf collar, gold satin ribbon bow & tails) with a **multi-stage `assemble` animation**.
+- **`bouquet`** — 9-blossom 3D dome bouquet (hero rose, 4 surrounding roses, 4 sakura blossoms, 9 curved stems, 10 leaf collar, gold satin ribbon bow & tails) with a **choreographed `assemble` animation** (stems sprout upward, leaves unfurl, buds swell & bloom petal-by-petal, then the bouquet gathers as the gold ribbon wraps, knots, ties its bow, and drops its tails).
 - **`rose`** — single articulated 34-petal velvet rose with urn-shaped rose hip, calyx, thorns, 3-leaflet serrated sprigs, and **hinged petal-by-petal `bloom` animation**.
 - **`sakura`** — hovering 3D spray of 9 five-petal notched cherry blossoms with golden-tipped stamens (flowers only, no tree).
 - **`lotus`** — 3-tier sacred water lotus with golden seed pod and glowing emerald ripple rings.
@@ -14,7 +14,7 @@ A full-screen **Three.js 3D glowing neon flowers** experience piped live through
 - **`tulip`** — trio of goblet-shaped silk tulips (rose, coral-peach, orchid) with arching leaves and golden stamens.
 - **`sunflower`** — golden sunflower with a Fibonacci spiral textured seed disc, two staggered petal rings, green calyx, and veined leaves.
 - **`shiuli`** — hovering Bengali autumn spray of 9 seven-petal pinwheel white blossoms with fiery orange-coral stalks.
-- **Reactive neon butterflies** — 14 articulated 3D cyan-blue & hot-magenta butterflies with sweeping pointed wings, white-hot cores, elastic flapping, cursor attraction, and radial scatter/flutter bursts (`butterflies` toggle in `tune`).
+- **Reactive neon butterflies** — 14 articulated 3D butterflies in 7 real species color palettes (Monarch, Morpho, Swallowtail, Emerald, Peacock, Luna, Ulysses) with dark wing veins/borders, flecks/eyespots, elastic flapping, cursor attraction, and radial scatter/flutter bursts (`butterflies` toggle in `tune`).
 
 ## Controls
 

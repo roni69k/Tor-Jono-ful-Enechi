@@ -1058,86 +1058,171 @@
     });
     const leafGeo = createLeafGeo(1.18, 0.62, true);
 
-    const stemTargets = [
-      { top: [0, 0.92, 0.14], bot: [0, -2.05, -0.05] },
-      { top: [-0.96, 0.56, 0.34], bot: [0.34, -2.0, -0.14] },
-      { top: [0.96, 0.58, 0.32], bot: [-0.34, -1.98, -0.12] },
-      { top: [-0.62, 0.54, -0.76], bot: [0.22, -1.95, 0.24] },
-      { top: [0.64, 0.56, -0.74], bot: [-0.22, -1.95, 0.22] },
-      { top: [-0.38, 0.16, 0.78], bot: [0.16, -1.92, -0.2] },
-      { top: [0.4, 0.18, 0.76], bot: [-0.16, -1.92, -0.18] },
-      { top: [-1.18, 0.14, -0.26], bot: [0.38, -1.94, 0.1] },
-      { top: [1.18, 0.16, -0.24], bot: [-0.38, -1.94, 0.08] }
+    // Helper to grow a TubeGeometry cleanly ring-by-ring with zero allocations
+    function makeGrowableTube(curve, tubularSegs, radius, radialSegs, mat) {
+      const geo = new THREE.TubeGeometry(curve, tubularSegs, radius, radialSegs, false);
+      const totalIndices = geo.index ? geo.index.count : geo.attributes.position.count;
+      const perRing = radialSegs * 6;
+      const mesh = new THREE.Mesh(geo, mat);
+      return {
+        mesh,
+        geo,
+        setGrow(p) {
+          const clamped = clamp(p, 0, 1);
+          if (clamped <= 0.002) {
+            mesh.visible = false;
+            geo.setDrawRange(0, 0);
+            return;
+          }
+          mesh.visible = true;
+          const rings = Math.max(1, Math.min(tubularSegs, Math.round(clamped * tubularSegs)));
+          geo.setDrawRange(0, Math.min(totalIndices, rings * perRing));
+        }
+      };
+    }
+
+    // Pivot all stems & flowers around the ribbon knot waist so gathering pulls them tightly together
+    const WAIST_Y = -0.78;
+    const stemUnits = [];
+    const blossoms = [
+      {
+        type: 'rose',
+        top: [0, 0.92, 0.14], bot: [0, -2.05, -0.05],
+        pos: [0, 1.05, 0.18], rot: [0.42, 0.1, 0], scale: 0.96, petalCount: 32,
+        key: 'rose_main', base: '#2e0112', mid: '#f01672', tip: '#ffd2eb',
+        stemDelay: 0.0, bloomDelay: 0.23, splay: 0.0
+      },
+      {
+        type: 'rose',
+        top: [-0.96, 0.56, 0.34], bot: [0.34, -2.0, -0.14],
+        pos: [-1.04, 0.62, 0.4], rot: [0.64, -0.45, 0.48], scale: 0.68, petalCount: 22,
+        key: 'rose_dark', base: '#24010c', mid: '#c41052', tip: '#ffa8d0',
+        stemDelay: 0.03, bloomDelay: 0.27, splay: 0.22
+      },
+      {
+        type: 'rose',
+        top: [0.96, 0.58, 0.32], bot: [-0.34, -1.98, -0.12],
+        pos: [1.04, 0.64, 0.38], rot: [0.62, 0.48, -0.46], scale: 0.7, petalCount: 22,
+        key: 'rose_bright', base: '#380218', mid: '#ff388c', tip: '#ffe0f2',
+        stemDelay: 0.05, bloomDelay: 0.31, splay: 0.22
+      },
+      {
+        type: 'rose',
+        top: [-0.62, 0.54, -0.76], bot: [0.22, -1.95, 0.24],
+        pos: [-0.66, 0.6, -0.82], rot: [-0.56, -0.95, 0.35], scale: 0.64, petalCount: 22,
+        key: 'rose_main', base: '#2e0112', mid: '#f01672', tip: '#ffd2eb',
+        stemDelay: 0.06, bloomDelay: 0.34, splay: 0.2
+      },
+      {
+        type: 'rose',
+        top: [0.64, 0.56, -0.74], bot: [-0.22, -1.95, 0.22],
+        pos: [0.68, 0.62, -0.8], rot: [-0.54, 0.92, -0.35], scale: 0.66, petalCount: 22,
+        key: 'rose_dark', base: '#24010c', mid: '#c41052', tip: '#ffa8d0',
+        stemDelay: 0.07, bloomDelay: 0.37, splay: 0.2
+      },
+      {
+        type: 'sakura',
+        top: [-0.38, 0.16, 0.78], bot: [0.16, -1.92, -0.2],
+        pos: [-0.42, 0.22, 0.88], rot: [1.08, -0.25, 0.25], scale: 0.56,
+        stemDelay: 0.08, bloomDelay: 0.39, splay: 0.19
+      },
+      {
+        type: 'sakura',
+        top: [0.4, 0.18, 0.76], bot: [-0.16, -1.92, -0.18],
+        pos: [0.44, 0.24, 0.86], rot: [1.06, 0.25, -0.22], scale: 0.55,
+        stemDelay: 0.09, bloomDelay: 0.42, splay: 0.19
+      },
+      {
+        type: 'sakura',
+        top: [-1.18, 0.14, -0.26], bot: [0.38, -1.94, 0.1],
+        pos: [-1.26, 0.18, -0.28], rot: [0.68, -1.2, 0.55], scale: 0.54,
+        stemDelay: 0.1, bloomDelay: 0.44, splay: 0.24
+      },
+      {
+        type: 'sakura',
+        top: [1.18, 0.16, -0.24], bot: [-0.38, -1.94, 0.08],
+        pos: [1.26, 0.2, -0.26], rot: [0.66, 1.22, -0.52], scale: 0.54,
+        stemDelay: 0.11, bloomDelay: 0.46, splay: 0.24
+      }
     ];
-    const stemsGroup = new THREE.Group();
-    stemTargets.forEach((st) => {
+
+    const upVec = new THREE.Vector3(0, 1, 0);
+    blossoms.forEach((b) => {
+      const pivot = new THREE.Group();
+      pivot.position.set(0, WAIST_Y, 0);
+      root.add(pivot);
+
+      // Build stem bottom -> top so TubeGeometry.setDrawRange sprouts organically upward
       const curve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(st.top[0], st.top[1], st.top[2]),
-        new THREE.Vector3(st.top[0] * 0.2, -0.75, st.top[2] * 0.2),
-        new THREE.Vector3(st.bot[0], st.bot[1], st.bot[2])
+        new THREE.Vector3(b.bot[0], b.bot[1] - WAIST_Y, b.bot[2]),
+        new THREE.Vector3(b.top[0] * 0.2, -0.75 - WAIST_Y, b.top[2] * 0.2),
+        new THREE.Vector3(b.top[0], b.top[1] - WAIST_Y, b.top[2])
       ]);
-      stemsGroup.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 20, 0.048, 7, false), stemMat));
+      const stem = makeGrowableTube(curve, 22, 0.048, 7, stemMat);
+      pivot.add(stem.mesh);
+
+      const flower = b.type === 'rose'
+        ? createRose({ scale: b.scale, petalCount: b.petalCount, texKey: b.key, baseHex: b.base, midHex: b.mid, tipHex: b.tip })
+        : createSakura({ scale: b.scale });
+      flower.group.position.set(b.pos[0], b.pos[1] - WAIST_Y, b.pos[2]);
+      flower.group.rotation.set(b.rot[0], b.rot[1], b.rot[2]);
+      pivot.add(flower.group);
+
+      // Horizontal tangent axis that tilts this stem+blossom outward when loose, inward when ribbon ties
+      const radial = new THREE.Vector3(b.top[0], 0, b.top[2]);
+      const axis = radial.lengthSq() > 0.001
+        ? new THREE.Vector3().crossVectors(upVec, radial.normalize()).normalize()
+        : new THREE.Vector3(1, 0, 0);
+
+      stemUnits.push({
+        pivot,
+        axis,
+        splay: b.splay,
+        stem,
+        flower,
+        targetScale: b.scale,
+        targetRotX: b.rot[0],
+        stemDelay: b.stemDelay,
+        bloomDelay: b.bloomDelay
+      });
     });
+
+    // Growing collar leaves that sprout & unfurl around the stems before the flowers open
+    const collarLeaves = [];
     for (let i = 0; i < 10; i++) {
       const a = (i / 10) * Math.PI * 2;
       const lg = new THREE.Group();
       lg.position.set(Math.cos(a) * 0.36, -0.18, Math.sin(a) * 0.36);
       lg.rotation.set(0.32, a + Math.PI / 2, 0);
-      lg.scale.setScalar(0.95);
       lg.add(new THREE.Mesh(leafGeo, leafMat));
-      stemsGroup.add(lg);
+      root.add(lg);
+      collarLeaves.push({
+        obj: lg,
+        delay: 0.14 + (i % 5) * 0.032 + (i >= 5 ? 0.025 : 0),
+        targetScale: 0.95
+      });
     }
-    root.add(stemsGroup);
-    parts.push({ obj: stemsGroup, targetPos: new THREE.Vector3(0, 0, 0), startPos: new THREE.Vector3(0, -3.4, 0), delay: 0.0, dur: 0.42 });
 
-    const roseDefs = [
-      { pos: [0, 1.05, 0.18], rot: [0.42, 0.1, 0], scale: 0.96, key: 'rose_main', base: '#2e0112', mid: '#f01672', tip: '#ffd2eb', delay: 0.38 },
-      { pos: [-1.04, 0.62, 0.4], rot: [0.64, -0.45, 0.48], scale: 0.68, key: 'rose_dark', base: '#24010c', mid: '#c41052', tip: '#ffa8d0', delay: 0.18 },
-      { pos: [1.04, 0.64, 0.38], rot: [0.62, 0.48, -0.46], scale: 0.7, key: 'rose_bright', base: '#380218', mid: '#ff388c', tip: '#ffe0f2', delay: 0.24 },
-      { pos: [-0.66, 0.6, -0.82], rot: [-0.56, -0.95, 0.35], scale: 0.64, key: 'rose_main', base: '#2e0112', mid: '#f01672', tip: '#ffd2eb', delay: 0.3 },
-      { pos: [0.68, 0.62, -0.8], rot: [-0.54, 0.92, -0.35], scale: 0.66, key: 'rose_dark', base: '#24010c', mid: '#c41052', tip: '#ffa8d0', delay: 0.34 }
-    ];
-    roseDefs.forEach((rd, idx) => {
-      const rose = createRose({ scale: rd.scale, petalCount: idx === 0 ? 32 : 22, texKey: rd.key, baseHex: rd.base, midHex: rd.mid, tipHex: rd.tip });
-      rose.group.position.set(rd.pos[0], rd.pos[1], rd.pos[2]);
-      rose.group.rotation.set(rd.rot[0], rd.rot[1], rd.rot[2]);
-      root.add(rose.group);
-      parts.push({
-        obj: rose.group,
-        targetPos: new THREE.Vector3(rd.pos[0], rd.pos[1], rd.pos[2]),
-        startPos: new THREE.Vector3(rd.pos[0] * 3.1, rd.pos[1] + 2.4, rd.pos[2] * 2.6 + (idx === 0 ? 2.2 : 0)),
-        delay: rd.delay, dur: 0.46, flower: rose
-      });
-    });
-
-    [
-      { pos: [-0.42, 0.22, 0.88], rot: [1.08, -0.25, 0.25], scale: 0.56, delay: 0.42 },
-      { pos: [0.44, 0.24, 0.86], rot: [1.06, 0.25, -0.22], scale: 0.55, delay: 0.46 },
-      { pos: [-1.26, 0.18, -0.28], rot: [0.68, -1.2, 0.55], scale: 0.54, delay: 0.48 },
-      { pos: [1.26, 0.2, -0.26], rot: [0.66, 1.22, -0.52], scale: 0.54, delay: 0.52 }
-    ].forEach((sd) => {
-      const sk = createSakura({ scale: sd.scale });
-      sk.group.position.set(sd.pos[0], sd.pos[1], sd.pos[2]);
-      sk.group.rotation.set(sd.rot[0], sd.rot[1], sd.rot[2]);
-      root.add(sk.group);
-      parts.push({
-        obj: sk.group,
-        targetPos: new THREE.Vector3(sd.pos[0], sd.pos[1], sd.pos[2]),
-        startPos: new THREE.Vector3(sd.pos[0] * 3.0, sd.pos[1] + 1.8, sd.pos[2] * 3.0),
-        delay: sd.delay, dur: 0.4, flower: sk
-      });
-    });
-
+    // Gold satin ribbon: wraps from back around both sides -> knot cinches -> bow loops draw -> tails cascade
     const ribbonGroup = new THREE.Group();
-    ribbonGroup.position.set(0, -0.78, 0);
+    ribbonGroup.position.set(0, WAIST_Y, 0);
     const goldMat = new THREE.MeshStandardMaterial({ color: 0xe6b43a, emissive: 0x5c3c00, emissiveIntensity: 0.18, roughness: 0.35, metalness: 0.55 });
-    const collar = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.08, 12, 32), goldMat);
-    collar.rotation.x = Math.PI / 2;
-    ribbonGroup.add(collar);
-    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 10), goldMat);
-    knot.position.set(0, 0, 0.38);
-    ribbonGroup.add(knot);
+    const collarParts = [];
+    const bowLoops = [];
+    const ribbonTails = [];
+
     [-1, 1].forEach((side) => {
+      const halfCollarCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0, 0, -0.36),
+        new THREE.Vector3(side * 0.32, 0, -0.22),
+        new THREE.Vector3(side * 0.38, 0, 0.04),
+        new THREE.Vector3(side * 0.28, 0, 0.29),
+        new THREE.Vector3(0, 0, 0.38)
+      ]);
+      const hc = makeGrowableTube(halfCollarCurve, 18, 0.078, 10, goldMat);
+      ribbonGroup.add(hc.mesh);
+      collarParts.push(hc);
+
       const loopCurve = new THREE.CatmullRomCurve3([
         new THREE.Vector3(0, 0, 0.38),
         new THREE.Vector3(side * 0.48, 0.28, 0.56),
@@ -1145,32 +1230,107 @@
         new THREE.Vector3(side * 0.36, -0.18, 0.44),
         new THREE.Vector3(0, 0, 0.38)
       ]);
-      ribbonGroup.add(new THREE.Mesh(new THREE.TubeGeometry(loopCurve, 22, 0.055, 8, false), goldMat));
+      const lp = makeGrowableTube(loopCurve, 22, 0.055, 8, goldMat);
+      ribbonGroup.add(lp.mesh);
+      bowLoops.push(lp);
+
       const tailCurve = new THREE.CatmullRomCurve3([
         new THREE.Vector3(side * 0.06, -0.05, 0.38),
         new THREE.Vector3(side * 0.34, -0.58, 0.46),
         new THREE.Vector3(side * 0.56, -1.16, 0.34)
       ]);
-      ribbonGroup.add(new THREE.Mesh(new THREE.TubeGeometry(tailCurve, 16, 0.045, 7, false), goldMat));
+      const tl = makeGrowableTube(tailCurve, 18, 0.045, 7, goldMat);
+      ribbonGroup.add(tl.mesh);
+      ribbonTails.push(tl);
     });
+
+    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.115, 12, 10), goldMat);
+    knot.position.set(0, 0, 0.38);
+    ribbonGroup.add(knot);
     root.add(ribbonGroup);
-    parts.push({ obj: ribbonGroup, targetPos: new THREE.Vector3(0, -0.78, 0), startPos: new THREE.Vector3(0, -0.78, 2.8), startScale: 2.2, delay: 0.62, dur: 0.36 });
+
+    const easeOutCubic = (x) => 1 - Math.pow(1 - x, 3);
+    const easeInOutCubic = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+    const easeOutBack = (x) => {
+      const c1 = 1.70158;
+      const c3 = c1 + 1;
+      return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+    };
 
     root.position.y = 0.08;
     return {
       group: root,
-      duration: 2.8,
+      duration: 4.8,
       defaultPhi: 1.4,
       setProgress(t) {
-        for (let i = 0; i < parts.length; i++) {
-          const p = parts[i];
-          const lt = clamp((t - p.delay) / p.dur, 0, 1);
-          const ease = 1 - Math.pow(1 - lt, 3);
-          p.obj.visible = lt > 0.002;
-          p.obj.position.lerpVectors(p.startPos, p.targetPos, ease);
-          if (p.startScale) p.obj.scale.setScalar(lerp(p.startScale, 1, ease));
-          if (p.flower) p.flower.setBloom(lt);
+        const p = clamp(t, 0, 1);
+
+        // Stage 4 timing shared with stems: bouquet cinches tightly as the gold collar wraps around the waist
+        const gatherT = clamp((p - 0.55) / 0.21, 0, 1);
+        const gatherEase = easeInOutCubic(gatherT);
+
+        // Stage 1 (stems sprout upward) + Stage 3 (buds swell & bloom petal-by-petal) + gather
+        for (let i = 0; i < stemUnits.length; i++) {
+          const u = stemUnits[i];
+          const stemT = clamp((p - u.stemDelay) / 0.24, 0, 1);
+          u.stem.setGrow(easeOutCubic(stemT));
+
+          // Gather stems + flowers together around the ribbon waist without detaching
+          if (u.splay > 0) {
+            u.pivot.quaternion.setFromAxisAngle(u.axis, u.splay * (1 - gatherEase));
+          }
+
+          // Bud emerges as stem reaches the top, swells, then unfolds petal-by-petal
+          const budT = clamp((p - u.bloomDelay) / 0.14, 0, 1);
+          const openT = clamp((p - (u.bloomDelay + 0.05)) / 0.26, 0, 1);
+          if (budT <= 0.002) {
+            u.flower.group.visible = false;
+          } else {
+            u.flower.group.visible = true;
+            const budScale = lerp(0.08, 1.0, easeOutBack(budT)) * u.targetScale;
+            u.flower.group.scale.setScalar(budScale);
+            u.flower.group.rotation.x = lerp(u.targetRotX * 0.4, u.targetRotX, easeOutCubic(openT));
+            u.flower.setBloom(easeOutCubic(openT));
+          }
         }
+
+        // Stage 2: Collar leaves sprout outward & unfurl from folded buds
+        for (let i = 0; i < collarLeaves.length; i++) {
+          const lf = collarLeaves[i];
+          const lt = clamp((p - lf.delay) / 0.24, 0, 1);
+          if (lt <= 0.002) {
+            lf.obj.visible = false;
+          } else {
+            lf.obj.visible = true;
+            const le = easeOutCubic(lt);
+            lf.obj.scale.setScalar(lerp(0.04, lf.targetScale, le));
+            lf.obj.rotation.x = lerp(-0.82, 0.32, le);
+          }
+        }
+
+        // Stage 4a: Gold ribbon collar sweeps symmetrically from back -> front knot
+        const collarT = clamp((p - 0.56) / 0.17, 0, 1);
+        const collarEase = easeInOutCubic(collarT);
+        for (let i = 0; i < collarParts.length; i++) collarParts[i].setGrow(collarEase);
+
+        // Stage 4b: Central knot cinches tight with subtle elastic pop
+        const knotT = clamp((p - 0.71) / 0.09, 0, 1);
+        if (knotT <= 0.002) {
+          knot.visible = false;
+        } else {
+          knot.visible = true;
+          knot.scale.setScalar(Math.max(0.01, easeOutBack(knotT)));
+        }
+
+        // Stage 4c: Bow loops draw gracefully outward from the knot
+        const loopT = clamp((p - 0.76) / 0.14, 0, 1);
+        const loopEase = easeOutCubic(loopT);
+        for (let i = 0; i < bowLoops.length; i++) bowLoops[i].setGrow(loopEase);
+
+        // Stage 4d: Satin tails unfurl downward to finish the bouquet
+        const tailT = clamp((p - 0.84) / 0.16, 0, 1);
+        const tailEase = easeOutCubic(tailT);
+        for (let i = 0; i < ribbonTails.length; i++) ribbonTails[i].setGrow(tailEase);
       }
     };
   }
