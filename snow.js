@@ -438,6 +438,29 @@
       }
     }
 
+    function shakeAt(worldPoint, radius) {
+      if (!worldPoint || !zones.length) return -1;
+      const maxR = Number.isFinite(radius) ? radius : 1.05;
+      let bestIdx = -1;
+      let bestDist = maxR;
+      for (let i = 0; i < zones.length; i++) {
+        const z = zones[i];
+        const d = Math.hypot(worldPoint.x - z.worldX, worldPoint.y - z.worldY, worldPoint.z - z.worldZ);
+        if (d < bestDist) {
+          bestDist = d;
+          bestIdx = i;
+        }
+      }
+      if (bestIdx >= 0) {
+        const z = zones[bestIdx];
+        z.sagVel += 0.72;
+        z.shakeVel += (Math.random() > 0.5 ? 1 : -1) * 4.2;
+        if (z.count > 0) shedZone(bestIdx, 1.2);
+        else spawnPuff(worldPoint.x, worldPoint.y + 0.05, worldPoint.z, 4, 0.72);
+      }
+      return bestIdx;
+    }
+
     function setVisible(on) {
       visible = Boolean(on);
       group.visible = visible;
@@ -672,6 +695,7 @@
       reseed,
       setZones,
       shakeAll,
+      shakeAt,
       setVisible,
       update,
       getStats

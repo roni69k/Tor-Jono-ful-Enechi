@@ -274,6 +274,8 @@
       this._camUp = new THREE.Vector3();
       this._hoverWorld = new THREE.Vector3();
       this._burstOrigin = new THREE.Vector3(0, 0.25, 0);
+      this._raycaster = new THREE.Raycaster();
+      this._ndc = new THREE.Vector2();
       this.pointerIdleAt = 0;
 
       // Click petal bursts
@@ -545,8 +547,7 @@
           this.lastTapTime = now;
           this.lastTapX = e.clientX;
           this.lastTapY = e.clientY;
-          this.spawnPetalBurst(36);
-          if (typeof this.onInteract === 'function') this.onInteract('burst');
+          this._handleLocalClick(e.clientX, e.clientY);
         }
       };
       c.addEventListener('pointerup', end);
@@ -628,17 +629,17 @@
           { x: 0.76, y: 0.18, z: -0.90, radius: 0.50, capacity: 3 }
         ];
       }
-      // Bouquet: independent snow-catch dome on each of the 9 flowers!
+      // Bouquet: independent snow-catch dome aligned to each of the 9 flower heads!
       return [
-        { x: 0, y: 1.22, z: 0.18, radius: 0.74, capacity: 5 },
-        { x: -1.04, y: 0.78, z: 0.40, radius: 0.56, capacity: 4 },
-        { x: 1.04, y: 0.80, z: 0.38, radius: 0.56, capacity: 4 },
-        { x: -0.66, y: 0.76, z: -0.82, radius: 0.54, capacity: 4 },
-        { x: 0.68, y: 0.78, z: -0.80, radius: 0.54, capacity: 4 },
-        { x: -0.42, y: 0.34, z: 0.88, radius: 0.44, capacity: 3 },
-        { x: 0.44, y: 0.36, z: 0.86, radius: 0.44, capacity: 3 },
-        { x: -1.26, y: 0.30, z: -0.28, radius: 0.44, capacity: 3 },
-        { x: 1.26, y: 0.32, z: -0.26, radius: 0.44, capacity: 3 }
+        { x: 0, y: 1.24, z: 0.08, radius: 0.72, capacity: 5 },
+        { x: -1.06, y: 0.80, z: 0.34, radius: 0.56, capacity: 4 },
+        { x: 1.06, y: 0.82, z: 0.32, radius: 0.56, capacity: 4 },
+        { x: -0.72, y: 0.80, z: -0.78, radius: 0.54, capacity: 4 },
+        { x: 0.74, y: 0.82, z: -0.76, radius: 0.54, capacity: 4 },
+        { x: -0.48, y: 0.36, z: 0.86, radius: 0.44, capacity: 3 },
+        { x: 0.50, y: 0.38, z: 0.84, radius: 0.44, capacity: 3 },
+        { x: -1.26, y: 0.34, z: -0.22, radius: 0.44, capacity: 3 },
+        { x: 1.26, y: 0.36, z: -0.20, radius: 0.44, capacity: 3 }
       ];
     }
 
@@ -738,6 +739,58 @@
       if (this.snow) this.snow.setVisible(this.showSnow);
     }
 
+    _handleLocalClick(clientX, clientY) {
+      if (!this.activeObj || !this.canvas) return;
+      const rect = this.canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      this._ndc.set(
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        -(((clientY - rect.top) / rect.height) * 2 - 1)
+      );
+      this._raycaster.setFromCamera(this._ndc, this.camera);
+      const hits = this._raycaster.intersectObject(this.activeObj.group, true);
+      if (hits && hits.length > 0) {
+        const pt = hits[0].point;
+        // React ONLY at the exact flower part the user clicked!
+        if (this.flock && !this.opts.reducedMotion) {
+          this.flock.scatter(pt, 3.6);
+        }
+        if (this.snow && !this.opts.reducedMotion) {
+          this.snow.shakeAt(pt, 1.15);
+        }
+        this.spawnPetalBurstAt(pt, 18);
+      } else if (this.flock && !this.opts.reducedMotion) {
+        // Clicking empty space never shakes the flowers — just softly nudges nearby butterflies
+        const dist = Math.max(4, this.radius * 0.8);
+        this._raycaster.ray.at(dist, this._hoverWorld);
+        this.flock.scatter(this._hoverWorld, 3.2);
+      }
+    }
+
+    spawnPetalBurstAt(origin, count) {
+      const ox = origin ? origin.x : 0;
+      const oy = origin ? origin.y : 0.25;
+      const oz = origin ? origin.z : 0;
+      const paletteHex = [0xff5aa5, 0xffa6d2, 0xffd166, 0x35f5be];
+      for (let i = 0; i < count; i++) {
+        const mat = new THREE.MeshBasicMaterial({ color: paletteHex[i % paletteHex.length] });
+        const mesh = new THREE.Mesh(this.burstGeo, mat);
+        mesh.position.set(ox, oy, oz);
+        const speed = 1.0 + Math.random() * 1.9;
+        const th = Math.random() * Math.PI * 2;
+        const ph = Math.random() * Math.PI;
+        this.scene.add(mesh);
+        this.bursts.push({
+          mesh,
+          vx: Math.sin(ph) * Math.cos(th) * speed,
+          vy: Math.abs(Math.cos(ph)) * speed * 0.75 + 0.55,
+          vz: Math.sin(ph) * Math.sin(th) * speed,
+          life: 0.85,
+          decay: 0.65 + Math.random() * 0.4
+        });
+      }
+    }
+
     spawnPetalBurst(count) {
       if (this.flock && !this.opts.reducedMotion) {
         this.flock.scatter(this._burstOrigin, 4.6);
@@ -745,24 +798,7 @@
       if (this.snow && !this.opts.reducedMotion) {
         this.snow.shakeAll();
       }
-      const paletteHex = [0xff5aa5, 0xffa6d2, 0xffd166, 0x35f5be];
-      for (let i = 0; i < count; i++) {
-        const mat = new THREE.MeshBasicMaterial({ color: paletteHex[i % paletteHex.length] });
-        const mesh = new THREE.Mesh(this.burstGeo, mat);
-        mesh.position.set(0, 0.25, 0);
-        const speed = 1.6 + Math.random() * 2.8;
-        const th = Math.random() * Math.PI * 2;
-        const ph = Math.random() * Math.PI;
-        this.scene.add(mesh);
-        this.bursts.push({
-          mesh,
-          vx: Math.sin(ph) * Math.cos(th) * speed,
-          vy: Math.abs(Math.cos(ph)) * speed * 0.9 + 0.8,
-          vz: Math.sin(ph) * Math.sin(th) * speed,
-          life: 1.0,
-          decay: 0.45 + Math.random() * 0.35
-        });
-      }
+      this.spawnPetalBurstAt(this._burstOrigin, count);
     }
 
     step(dt) {

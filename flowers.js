@@ -1279,93 +1279,102 @@
     // Pivot all stems & flowers around the ribbon knot waist so gathering pulls them tightly together
     const WAIST_Y = -0.78;
     const stemUnits = [];
+    // Balanced florist dome layout: outer roses & sakuras cleanly spaced, zero overlapping hips or stabbing stems
     const blossoms = [
       {
         type: 'rose',
-        top: [0, 0.92, 0.14], bot: [0, -2.05, -0.05],
-        pos: [0, 1.05, 0.18], rot: [0.42, 0.1, 0], scale: 0.96, petalCount: 32,
+        bot: [0, -2.08, -0.02],
+        pos: [0, 1.06, 0.08], rot: [0.34, 0.06, 0], scale: 0.96, petalCount: 32,
         key: 'rose_main', base: '#2e0112', mid: '#f01672', tip: '#ffd2eb',
         bloomOffset: 0.0, splay: 0.0
       },
       {
         type: 'rose',
-        top: [-0.96, 0.56, 0.34], bot: [0.34, -2.0, -0.14],
-        pos: [-1.04, 0.62, 0.4], rot: [0.64, -0.45, 0.48], scale: 0.68, petalCount: 22,
+        bot: [0.22, -2.04, -0.08],
+        pos: [-1.06, 0.62, 0.34], rot: [0.46, -0.32, 0.42], scale: 0.72, petalCount: 24,
         key: 'rose_dark', base: '#24010c', mid: '#c41052', tip: '#ffa8d0',
-        bloomOffset: 0.06, splay: 0.24
+        bloomOffset: 0.05, splay: 0.16
       },
       {
         type: 'rose',
-        top: [0.96, 0.58, 0.32], bot: [-0.34, -1.98, -0.12],
-        pos: [1.04, 0.64, 0.38], rot: [0.62, 0.48, -0.46], scale: 0.7, petalCount: 22,
+        bot: [-0.22, -2.02, -0.08],
+        pos: [1.06, 0.64, 0.32], rot: [0.46, 0.34, -0.42], scale: 0.74, petalCount: 24,
         key: 'rose_bright', base: '#380218', mid: '#ff388c', tip: '#ffe0f2',
-        bloomOffset: 0.09, splay: 0.24
+        bloomOffset: 0.08, splay: 0.16
       },
       {
         type: 'rose',
-        top: [-0.62, 0.54, -0.76], bot: [0.22, -1.95, 0.24],
-        pos: [-0.66, 0.6, -0.82], rot: [-0.56, -0.95, 0.35], scale: 0.64, petalCount: 22,
+        bot: [0.16, -2.0, 0.14],
+        pos: [-0.72, 0.62, -0.78], rot: [-0.40, -0.72, 0.34], scale: 0.68, petalCount: 22,
         key: 'rose_main', base: '#2e0112', mid: '#f01672', tip: '#ffd2eb',
-        bloomOffset: 0.12, splay: 0.22
+        bloomOffset: 0.11, splay: 0.15
       },
       {
         type: 'rose',
-        top: [0.64, 0.56, -0.74], bot: [-0.22, -1.95, 0.22],
-        pos: [0.68, 0.62, -0.8], rot: [-0.54, 0.92, -0.35], scale: 0.66, petalCount: 22,
+        bot: [-0.16, -2.0, 0.14],
+        pos: [0.74, 0.64, -0.76], rot: [-0.40, 0.72, -0.34], scale: 0.68, petalCount: 22,
         key: 'rose_dark', base: '#24010c', mid: '#c41052', tip: '#ffa8d0',
-        bloomOffset: 0.15, splay: 0.22
+        bloomOffset: 0.14, splay: 0.15
       },
       {
         type: 'sakura',
-        top: [-0.38, 0.16, 0.78], bot: [0.16, -1.92, -0.2],
-        pos: [-0.42, 0.22, 0.88], rot: [1.08, -0.25, 0.25], scale: 0.56,
-        bloomOffset: 0.18, splay: 0.2
+        bot: [0.12, -1.98, -0.14],
+        pos: [-0.48, 0.24, 0.86], rot: [0.92, -0.22, 0.20], scale: 0.58,
+        bloomOffset: 0.17, splay: 0.14
       },
       {
         type: 'sakura',
-        top: [0.4, 0.18, 0.76], bot: [-0.16, -1.92, -0.18],
-        pos: [0.44, 0.24, 0.86], rot: [1.06, 0.25, -0.22], scale: 0.55,
-        bloomOffset: 0.21, splay: 0.2
+        bot: [-0.12, -1.98, -0.14],
+        pos: [0.50, 0.26, 0.84], rot: [0.90, 0.24, -0.18], scale: 0.58,
+        bloomOffset: 0.19, splay: 0.14
       },
       {
         type: 'sakura',
-        top: [-1.18, 0.14, -0.26], bot: [0.38, -1.94, 0.1],
-        pos: [-1.26, 0.18, -0.28], rot: [0.68, -1.2, 0.55], scale: 0.54,
-        bloomOffset: 0.23, splay: 0.26
+        bot: [0.24, -1.98, 0.06],
+        pos: [-1.26, 0.22, -0.22], rot: [0.54, -1.12, 0.50], scale: 0.54,
+        bloomOffset: 0.21, splay: 0.18
       },
       {
         type: 'sakura',
-        top: [1.18, 0.16, -0.24], bot: [-0.38, -1.94, 0.08],
-        pos: [1.26, 0.2, -0.26], rot: [0.66, 1.22, -0.52], scale: 0.54,
-        bloomOffset: 0.25, splay: 0.26
+        bot: [-0.24, -1.98, 0.06],
+        pos: [1.26, 0.24, -0.20], rot: [0.54, 1.12, -0.50], scale: 0.54,
+        bloomOffset: 0.23, splay: 0.18
       }
     ];
 
     const upVec = new THREE.Vector3(0, 1, 0);
+    const downLocal = new THREE.Vector3(0, -1, 0);
     blossoms.forEach((b) => {
       const pivot = new THREE.Group();
       pivot.position.set(0, WAIST_Y, 0);
       root.add(pivot);
 
-      // Full stems are already present from frame 1, ending neatly inside the flower receptacle
-      const stemEndY = b.type === 'rose' ? b.pos[1] - 0.36 * b.scale : b.top[1];
-      const curve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(b.bot[0], b.bot[1] - WAIST_Y, b.bot[2]),
-        new THREE.Vector3(b.top[0] * 0.2, -0.75 - WAIST_Y, b.top[2] * 0.2),
-        new THREE.Vector3(b.top[0], stemEndY - WAIST_Y, b.top[2])
-      ]);
-      pivot.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 20, 0.048, 7, false), stemMat));
+      const finalPos = new THREE.Vector3(b.pos[0], b.pos[1] - WAIST_Y, b.pos[2]);
+      const euler = new THREE.Euler(b.rot[0], b.rot[1], b.rot[2], 'XYZ');
+      const downDir = downLocal.clone().applyEuler(euler).normalize();
+
+      // Exact calyx base dock point along the tilted flower's own local axis (ZERO stem poking through petals!)
+      const hipDepth = b.type === 'rose' ? 0.54 * b.scale : 0.11 * b.scale;
+      const stemDock = finalPos.clone().addScaledVector(downDir, hipDepth);
+      // Tangent control point continues smoothly along the flower's axis into the bouquet waist!
+      const neckPt = stemDock.clone().addScaledVector(downDir, b.type === 'rose' ? 0.42 : 0.34);
+      const waistPt = new THREE.Vector3(b.pos[0] * 0.11, 0.0, b.pos[2] * 0.11);
+      const botPt = new THREE.Vector3(b.bot[0], b.bot[1] - WAIST_Y, b.bot[2]);
+
+      const curve = new THREE.CatmullRomCurve3([botPt, waistPt, neckPt, stemDock]);
+      pivot.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.046, 8, false), stemMat));
 
       const flower = b.type === 'rose'
         ? createRose({ scale: b.scale, petalCount: b.petalCount, texKey: b.key, baseHex: b.base, midHex: b.mid, tipHex: b.tip })
         : createSakura({ scale: b.scale });
-      const finalPos = new THREE.Vector3(b.pos[0], b.pos[1] - WAIST_Y, b.pos[2]);
-      const budPos = new THREE.Vector3(b.top[0], stemEndY - WAIST_Y + (b.type === 'rose' ? 0.16 * b.scale : 0.0), b.top[2]);
+
+      // Grow from tight bud perched right at stemDock outward along the exact stem axis to finalPos
+      const budPos = stemDock.clone().addScaledVector(downDir, -hipDepth * 0.38);
       flower.group.position.copy(finalPos);
       flower.group.rotation.set(b.rot[0], b.rot[1], b.rot[2]);
       pivot.add(flower.group);
 
-      const radial = new THREE.Vector3(b.top[0], 0, b.top[2]);
+      const radial = new THREE.Vector3(b.pos[0], 0, b.pos[2]);
       const axis = radial.lengthSq() > 0.001
         ? new THREE.Vector3().crossVectors(upVec, radial.normalize()).normalize()
         : new THREE.Vector3(1, 0, 0);
@@ -1379,11 +1388,12 @@
         finalPos,
         targetScale: b.scale,
         targetRotX: b.rot[0],
+        targetRotZ: b.rot[2],
         bloomOffset: b.bloomOffset
       });
     });
 
-    // Growing collar leaves placed around the bouquet waist
+    // Growing collar leaves framing the bouquet waist cleanly below the flower heads
     const leavesGroup = new THREE.Group();
     leavesGroup.position.set(0, WAIST_Y, 0);
     root.add(leavesGroup);
@@ -1391,15 +1401,15 @@
     for (let i = 0; i < 10; i++) {
       const a = (i / 10) * Math.PI * 2;
       const lg = new THREE.Group();
-      lg.position.set(Math.cos(a) * 0.36, -0.18 - WAIST_Y, Math.sin(a) * 0.36);
-      lg.rotation.set(0.32, a + Math.PI / 2, 0);
+      lg.position.set(Math.cos(a) * 0.34, 0.24, Math.sin(a) * 0.34);
+      lg.rotation.set(0.46, a + Math.PI / 2, 0);
       lg.add(new THREE.Mesh(leafGeo, leafMat));
       leavesGroup.add(lg);
       collarLeaves.push({
         obj: lg,
         angle: a,
-        delay: 0.12 + (i % 5) * 0.036 + (i >= 5 ? 0.02 : 0),
-        targetScale: 0.96
+        delay: 0.10 + (i % 5) * 0.036 + (i >= 5 ? 0.02 : 0),
+        targetScale: 0.88
       });
     }
 
@@ -1468,21 +1478,21 @@
         const u = stemUnits[i];
         const sSag = stemSnowSags[i] || 0;
         const sShk = stemSnowShakes[i] || 0;
-        const stemTilt = u.splay * Math.max(0, 1 - gatherEase + squeezeBounce) + sSag * 0.65;
-        if (u.splay > 0 || sSag !== 0) {
+        // Move the entire stem + flower pivot TOGETHER so the flower never detaches from its stem!
+        const stemTilt = u.splay * Math.max(0, 1 - gatherEase + squeezeBounce) + sSag * 0.55 + sShk * 0.18;
+        if (u.splay > 0 || stemTilt !== 0) {
           u.pivot.quaternion.setFromAxisAngle(u.axis, stemTilt);
         }
         const flowerT = clamp((p - u.bloomOffset * 0.62) / (1.0 - u.bloomOffset * 0.62), 0, 1);
         const growEase = smoothSine(flowerT);
         const bloomEase = Math.pow(easeOutCubic(flowerT), 1.15);
-        const headNod = Math.sin(flowerT * Math.PI) * 0.08 * (1 - flowerT);
+        const headNod = Math.sin(flowerT * Math.PI) * 0.05 * (1 - flowerT);
 
         u.flower.group.visible = true;
         u.flower.group.position.lerpVectors(u.budPos, u.finalPos, growEase);
-        u.flower.group.position.y -= sSag * 0.55;
         u.flower.group.scale.setScalar(lerp(0.36, 1.0, growEase) * u.targetScale);
-        u.flower.group.rotation.x = lerp(u.targetRotX * 0.42, u.targetRotX, bloomEase) + headNod + sSag * 0.52;
-        u.flower.group.rotation.z = Math.sin(flowerT * Math.PI * 1.3 + i) * 0.04 * (1 - flowerT) + sShk;
+        u.flower.group.rotation.x = lerp(u.targetRotX * 0.85, u.targetRotX, bloomEase) + headNod;
+        u.flower.group.rotation.z = u.targetRotZ + Math.sin(flowerT * Math.PI * 1.3 + i) * 0.025 * (1 - flowerT);
         u.flower.setBloom(bloomEase);
       }
       return gatherEase;

@@ -39,36 +39,9 @@
     song: null
   };
 
-  /* ---- Soft optional music-box chimes ---- */
-  let audioCtx = null;
-  const NOTES = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5];
-
-  function playChime(idx, vol) {
-    if (!state.soundOn) return;
-    if (!audioCtx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) audioCtx = new AC();
-    }
-    if (!audioCtx) return;
-    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
-    const now = audioCtx.currentTime;
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(NOTES[(idx != null ? idx : Math.floor(Math.random() * NOTES.length)) % NOTES.length], now);
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(vol || 0.055, now + 0.015);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.85);
-    osc.connect(gain);
-    gain.connect(audioCtx.destination);
-    osc.start(now);
-    osc.stop(now + 0.9);
-  }
-
-  function playChord() {
-    if (!state.soundOn) return;
-    [0, 2, 4, 5].forEach((n, i) => setTimeout(() => playChime(n, 0.045), i * 70));
-  }
+  /* ---- Tap sounds disabled (music player only) ---- */
+  function playChime() {}
+  function playChord() {}
 
   // Code-point safe truncation so emojis (surrogate pairs) and Hindi/Bengali letters never split
   function clean(str, max, fallback) {
@@ -123,6 +96,7 @@
     if (src.note !== DEFAULTS.note) payload.n = src.note;
     if (src.scene !== DEFAULTS.scene) payload.sc = src.scene;
     if (src.palette !== DEFAULTS.palette) payload.pl = src.palette;
+    if (src.rawMode) payload.r = 1;
     if (src.song && src.song.src && src.song.src !== 'ambient' && src.song.id) {
       payload.m = src.song;
     }
@@ -210,6 +184,7 @@
     }
     if (obj.sc && VALID_SCENES.includes(obj.sc)) state.scene = obj.sc;
     if (obj.pl && VALID_PALETTES.includes(obj.pl)) state.palette = obj.pl;
+    state.rawMode = Boolean(obj.r);
     if (obj.m && typeof obj.m === 'object' && obj.m.id && ['sv', 'yt', 'au', 'it'].includes(obj.m.src)) {
       state.song = {
         src: obj.m.src,
@@ -1187,6 +1162,7 @@
   const shareDraft = {
     scene: state.scene,
     palette: state.palette,
+    rawMode: state.rawMode,
     seed: randomSeedByte(),
     song: null,
     trimStart: null,
@@ -1275,6 +1251,7 @@
     return {
       scene: shareDraft.scene,
       palette: shareDraft.palette,
+      rawMode: shareDraft.rawMode,
       herName: clean(shareHerName.value, 40, DEFAULTS.herName),
       fromName: clean(shareFromName.value, 40, DEFAULTS.fromName),
       bangla: clean(shareBangla.value, 80, DEFAULTS.bangla),
@@ -1294,6 +1271,12 @@
       b.classList.toggle('is-active', on);
       b.setAttribute('aria-pressed', String(on));
     });
+    document.querySelectorAll('[data-share-mode]').forEach((b) => {
+      const isRaw = b.getAttribute('data-share-mode') === 'raw';
+      const on = isRaw === Boolean(shareDraft.rawMode);
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
     shareSelectedLabel.textContent = shareDraft.scene;
     syncShareSongUi();
     shareUrlOutput.value = buildShareUrl(readShareDraftOverrides(), shareDraft.seed);
@@ -1302,6 +1285,7 @@
   document.getElementById('openShareBtn').addEventListener('click', () => {
     shareDraft.scene = state.scene;
     shareDraft.palette = state.palette;
+    shareDraft.rawMode = state.rawMode;
     shareDraft.seed = randomSeedByte();
     const cur = music.toShareObject();
     if (cur) {
@@ -1376,7 +1360,14 @@
       shareDraft.palette = pl;
       shareStatus.textContent = '';
       syncShareUi();
-      playChime(4, 0.04);
+    });
+  });
+
+  document.querySelectorAll('[data-share-mode]').forEach((b) => {
+    b.addEventListener('click', () => {
+      shareDraft.rawMode = b.getAttribute('data-share-mode') === 'raw';
+      shareStatus.textContent = '';
+      syncShareUi();
     });
   });
 
@@ -1490,6 +1481,10 @@
     state.note = draft.note;
     state.song = draft.song;
     messageCardDismissed = false;
+    state.rawMode = Boolean(draft.rawMode);
+    app.setRawMode(state.rawMode);
+    rawToggle.classList.toggle('is-active', state.rawMode);
+    rawToggle.setAttribute('aria-pressed', String(state.rawMode));
     if (draft.palette !== state.palette) setPalette(draft.palette);
     if (draft.scene !== state.scene) setScene(draft.scene);
     else syncText();
@@ -1531,14 +1526,20 @@
     state.note = DEFAULTS.note;
     state.scene = DEFAULTS.scene;
     state.palette = DEFAULTS.palette;
+    state.rawMode = false;
     state.song = null;
     if (window.location.hash) {
       loadHash(false);
     } else {
       clearGiftSession();
     }
+    app.setRawMode(state.rawMode);
+    rawToggle.classList.toggle('is-active', state.rawMode);
+    rawToggle.setAttribute('aria-pressed', String(state.rawMode));
     openNoteBtn.classList.toggle('has-unread', hasSharedNote);
     document.body.setAttribute('data-palette', state.palette);
+  rawToggle.classList.toggle('is-active', state.rawMode);
+  rawToggle.setAttribute('aria-pressed', String(state.rawMode));
     app.setPalette(state.palette);
     document.querySelectorAll('[data-palette-btn]').forEach((b) => {
       const on = b.getAttribute('data-palette-btn') === state.palette;
@@ -1558,6 +1559,8 @@
   });
 
   document.body.setAttribute('data-palette', state.palette);
+  rawToggle.classList.toggle('is-active', state.rawMode);
+  rawToggle.setAttribute('aria-pressed', String(state.rawMode));
   document.querySelectorAll('[data-scene]').forEach((b) => {
     const on = b.getAttribute('data-scene') === state.scene;
     b.classList.toggle('is-active', on);
