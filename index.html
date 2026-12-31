@@ -15,7 +15,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700;800&family=Noto+Sans+Bengali:wght@400;600&family=Noto+Sans+Devanagari:wght@400;600&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=12">
+  <link rel="stylesheet" href="styles.css?v=14">
 </head>
 
 <body data-palette="original">
@@ -50,7 +50,7 @@
         <button type="button" class="glass-btn" id="openShareBtn" aria-haspopup="dialog">share</button>
         <span class="glass-sep" aria-hidden="true"></span>
         <button type="button" class="glass-btn" id="soundToggle" aria-pressed="false"
-          aria-label="Toggle music box chimes">
+          aria-label="Toggle music">
           <span id="soundLabel">sound</span>
         </button>
         <span class="glass-sep" aria-hidden="true"></span>
@@ -58,6 +58,71 @@
           aria-controls="tuneSheet">tune</button>
       </div>
     </header>
+
+    <!-- Compact Liquid Glass Audio Box (Poster + Play/Pause + Search/Trim) -->
+    <div class="liquid-glass audio-box" id="audioBox" role="region" aria-label="Music player">
+      <div class="audio-poster" id="audioPosterWrap">
+        <img id="audioPoster" alt="" referrerpolicy="no-referrer" hidden>
+        <span class="audio-poster-fallback" id="audioPosterFallback" aria-hidden="true">♫</span>
+      </div>
+      <div class="audio-meta">
+        <div class="audio-title" id="audioTitle">Soothing Ambient</div>
+        <div class="audio-sub" id="audioSub">tap to play</div>
+      </div>
+      <button type="button" class="audio-icon-btn" id="audioPlayBtn" aria-label="Play or pause music">▶</button>
+      <button type="button" class="audio-icon-btn" id="audioExpandBtn" aria-expanded="false" aria-controls="audioSheet"
+        aria-label="Search songs and trim">⌕</button>
+      <div class="audio-progress" aria-hidden="true">
+        <div class="audio-progress-trim" id="audioTrimBar" hidden></div>
+        <div class="audio-progress-fill" id="audioProgressFill"></div>
+      </div>
+    </div>
+
+    <!-- Expanded Liquid Glass Music Search, Trim & Backend Sheet -->
+    <aside class="liquid-glass audio-sheet" id="audioSheet" aria-label="Search and trim music" hidden>
+      <form class="audio-search-row" id="audioSearchForm">
+        <input type="search" id="audioSearchInput" class="glass-input audio-search-input"
+          placeholder="Search song, artist, or paste YouTube link" aria-label="Search music">
+        <button type="submit" class="glass-chip is-active">go</button>
+      </form>
+
+      <div class="chip-row" role="group" aria-label="Music source filter">
+        <button type="button" class="glass-chip is-active" data-music-src="all" aria-pressed="true">all</button>
+        <button type="button" class="glass-chip" data-music-src="yt" aria-pressed="false">youtube</button>
+        <button type="button" class="glass-chip" data-music-src="au" aria-pressed="false">audius</button>
+        <button type="button" class="glass-chip" data-music-src="it" aria-pressed="false">itunes</button>
+        <button type="button" class="glass-chip" id="audioShuffleBtn">shuffle</button>
+      </div>
+
+      <div class="audio-results" id="audioResults" role="list" aria-live="polite"></div>
+
+      <div class="audio-trim-box">
+        <span class="tune-label">trim clip <output id="audioTrimOut">full</output></span>
+        <div class="audio-trim-row">
+          <input type="text" id="audioTrimStart" class="glass-input audio-time-input" placeholder="0:00" aria-label="Trim start time">
+          <span class="audio-trim-sep">to</span>
+          <input type="text" id="audioTrimEnd" class="glass-input audio-time-input" placeholder="end" aria-label="Trim end time">
+          <button type="button" class="glass-chip is-active" id="audioTrimApply">trim</button>
+          <button type="button" class="glass-chip" id="audioTrimClear">clear</button>
+        </div>
+      </div>
+
+      <label class="tune-slider">
+        <span class="tune-label">volume <output id="audioVolOut">72%</output></span>
+        <input type="range" id="audioVolSlider" min="0" max="100" value="72" step="1">
+      </label>
+
+      <details class="audio-backend-details">
+        <summary class="tune-label">pixelbeats backend (optional)</summary>
+        <div class="audio-trim-row audio-backend-row">
+          <input type="url" id="audioBackendInput" class="glass-input audio-search-input"
+            placeholder="https://your-pixelbeats-api.onrender.com" aria-label="PixelBeats backend URL">
+          <button type="button" class="glass-chip" id="audioBackendSave">save</button>
+        </div>
+      </details>
+
+      <p class="glass-status" id="audioSheetStatus" aria-live="polite"></p>
+    </aside>
 
     <!-- Collapsed-by-default transparent liquid glass tune popover -->
     <aside class="liquid-glass tune-sheet" id="tuneSheet" aria-label="Customize shader" hidden>
@@ -248,6 +313,46 @@
           <textarea id="shareNote" class="glass-input glass-textarea" rows="3" maxlength="500"
             placeholder="English, हिन्दी, বাংলা, numbers, symbols, emoji..."></textarea>
         </label>
+
+        <div class="share-song-box">
+          <div class="share-song-head">
+            <span class="share-label">song (optional)</span>
+            <div class="chip-row">
+              <button type="button" class="glass-chip" id="shareUsePlayingBtn">use playing</button>
+              <button type="button" class="glass-chip" id="shareToggleSongSearch">pick song</button>
+              <button type="button" class="glass-chip" id="shareClearSongBtn" hidden>clear</button>
+            </div>
+          </div>
+
+          <div class="share-song-selected" id="shareSongSelected" hidden>
+            <div class="audio-poster audio-poster--sm">
+              <img id="shareSongPoster" alt="" referrerpolicy="no-referrer" hidden>
+              <span class="audio-poster-fallback" id="shareSongPosterFallback" aria-hidden="true">♫</span>
+            </div>
+            <div class="audio-meta">
+              <div class="audio-title" id="shareSongTitle"></div>
+              <div class="audio-sub" id="shareSongArtist"></div>
+            </div>
+            <span class="source-pill" id="shareSongBadge">YT</span>
+          </div>
+
+          <div class="share-song-trim" id="shareSongTrimRow" hidden>
+            <input type="text" id="shareTrimStart" class="glass-input audio-time-input" placeholder="from 0:00" aria-label="Share song start time">
+            <span class="audio-trim-sep">to</span>
+            <input type="text" id="shareTrimEnd" class="glass-input audio-time-input" placeholder="end" aria-label="Share song end time">
+            <button type="button" class="glass-chip" id="shareTestClipBtn">test</button>
+          </div>
+
+          <div class="share-song-search" id="shareSongSearchWrap" hidden>
+            <div class="audio-search-row">
+              <input type="search" id="shareSongQuery" class="glass-input audio-search-input"
+                placeholder="Search song or paste YouTube link" aria-label="Search song to share">
+              <button type="button" class="glass-chip is-active" id="shareSongGoBtn">go</button>
+            </div>
+            <div class="audio-results audio-results--compact" id="shareSongResults" role="list"></div>
+          </div>
+        </div>
+
         <label class="field">
           <span>share link</span>
           <input type="text" id="shareUrlOutput" class="glass-input share-url-input" readonly aria-label="Generated share link">
@@ -264,10 +369,11 @@
   </dialog>
 
   <script defer src="lib/three.min.js"></script>
-  <script defer src="flowers.js?v=12"></script>
-  <script defer src="butterflies.js?v=12"></script>
-  <script defer src="ascii-webgl.js?v=12"></script>
-  <script defer src="app.js?v=12"></script>
+  <script defer src="flowers.js?v=14"></script>
+  <script defer src="butterflies.js?v=14"></script>
+  <script defer src="music.js?v=14"></script>
+  <script defer src="ascii-webgl.js?v=14"></script>
+  <script defer src="app.js?v=14"></script>
 </body>
 
 </html>

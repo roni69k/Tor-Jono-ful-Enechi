@@ -20,7 +20,8 @@ A full-screen **Three.js 3D glowing neon flowers** experience piped live through
 
 - **Drag** full 360° around front, side, and back · **Scroll** to zoom · **Click/Tap** for 3D petal burst · **Double-click** to reset
 - **Bottom liquid glass dock**: switch flowers, replay **`assemble`** / **`bloom`**, trigger **`petals`**
-- **Top-right glass capsule**: **`note`** (read & personalize), **`share`** (pick any flower or bouquet — prompted from `bouquet`, pre-selected from any other flower — add a custom message in English/Hindi/Bengali/digits/symbols/emoji, copy opaque `#g=...` share link with no plain-text names or message in the URL, preview in an on-screen glass message card, or native mobile share), **`sound`** (optional chimes, off by default), **`tune`** (`glow color`, `ascii size`, `neon bloom`, `glyphs`, `butterflies`, `raw 3d` peek, `scanlines`, `reset`, `save png`)
+- **Top-left liquid glass audio box**: plays a **random soothing ambient melody** on entry (autoplays where allowed or unlocks on first tap), shows the **song poster**, lets you **search & play songs** across **YouTube** (Piped search + official YouTube IFrame Player or your optional **PixelBeats FastAPI backend**), **Audius** (full MP3), and **iTunes** (album art + 30s M4A), and **trim any clip (`start`–`end`)**.
+- **Top-right glass capsule**: **`note`** (read & personalize), **`share`** (pick any flower or bouquet, attach a song + optional trimmed clip, add a custom message in English/Hindi/Bengali/digits/symbols/emoji, copy opaque `#g=...` share link with no plain-text names, message, or song in the URL, preview in an on-screen glass message card, or native mobile share), **`sound`** (quick mute/unmute), **`tune`** (`glow color`, `ascii size`, `neon bloom`, `glyphs`, `butterflies`, `raw 3d` peek, `scanlines`, `reset`, `save png`)
 
 ## Run
 
