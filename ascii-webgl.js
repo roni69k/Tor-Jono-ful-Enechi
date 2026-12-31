@@ -227,8 +227,8 @@
 
       this.renderer = new THREE.WebGLRenderer({
         canvas,
-        antialias: true,
-        preserveDrawingBuffer: true,
+        antialias: false,
+        preserveDrawingBuffer: false,
         powerPreference: 'high-performance'
       });
       this.renderer.setClearColor(0x000000, 1);
@@ -324,9 +324,18 @@
       this.velPhi = 0;
       this.isDragging = false;
       this._userZoomed = false;
+      this.pointers = new Map();
+      this.pinchStartDist = 0;
+      this.pinchStartRadius = 0;
+      this.wasPinching = false;
+      this.lastTapTime = 0;
+      this.lastTapX = 0;
+      this.lastTapY = 0;
       this.lastPx = 0;
       this.lastPy = 0;
       this.dragDist = 0;
+      this.minRadius = 3.2;
+      this.maxRadius = 16.0;
 
       // Active flower scene + animation timeline
       this.activeObj = null;
@@ -356,7 +365,9 @@
     resize() {
       const rect = this.canvas.getBoundingClientRect();
       if (rect.width < 10 || rect.height < 10) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const isNarrow = rect.width < 600;
+      const maxDpr = isNarrow ? 1.5 : 2;
+      const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
       const w = Math.floor(rect.width);
       const h = Math.floor(rect.height);
 
@@ -364,7 +375,8 @@
       this.height = h;
       this.renderer.setPixelRatio(dpr);
       this.renderer.setSize(w, h, false);
-      this.camera.aspect = w / h;
+      const aspect = w / h;
+      this.camera.aspect = aspect;
       this.camera.updateProjectionMatrix();
 
       if (this.sceneRT) this.sceneRT.dispose();
@@ -376,17 +388,24 @@
       const rh = Math.floor(h * dpr);
       this.sceneRT = this._createRT(rw, rh);
       this.asciiRT = this._createRT(rw, rh);
-      this.bloomRT1 = this._createRT(Math.floor(rw * 0.28), Math.floor(rh * 0.28));
-      this.bloomRT2 = this._createRT(Math.floor(rw * 0.28), Math.floor(rh * 0.28));
+      const bloomScale = isNarrow ? 0.22 : 0.28;
+      this.bloomRT1 = this._createRT(Math.floor(rw * bloomScale), Math.floor(rh * bloomScale));
+      this.bloomRT2 = this._createRT(Math.floor(rw * bloomScale), Math.floor(rh * bloomScale));
 
       const baseCell = CELL_SIZES[this.opts.density] || 7.0;
-      const cellW = (w < 600 ? baseCell * 0.86 : baseCell) * dpr;
+      const cellW = (isNarrow ? baseCell * 0.86 : baseCell) * dpr;
       const cellH = cellW * 1.32;
       this.asciiMat.uniforms.uResolution.value.set(rw, rh);
       this.asciiMat.uniforms.uCellSize.value.set(cellW, cellH);
 
-      // Comfortable full-flower framing so nothing clips top/bottom on desktop or mobile
-      this.defaultRadius = w < 600 ? 8.6 : 6.9;
+      // Fit full bouquet & orbiting butterflies cleanly on both desktop and tall portrait phones
+      const tanHalfV = Math.tan(THREE.MathUtils.degToRad(this.camera.fov * 0.5));
+      const tanHalfH = tanHalfV * aspect;
+      const fitWidthRadius = 2.45 / Math.max(0.14, tanHalfH);
+      const fitHeightRadius = 2.65 / Math.max(0.2, tanHalfV);
+      this.defaultRadius = Math.max(6.9, fitHeightRadius, isNarrow ? Math.min(13.8, fitWidthRadius) : 0);
+      this.minRadius = 3.2;
+      this.maxRadius = Math.max(12.5, this.defaultRadius * 1.65);
       if (!this._userZoomed && Math.abs(this.targetRadius - this.radius) < 0.05 && this.dragDist === 0) {
         this.radius = this.defaultRadius;
         this.targetRadius = this.defaultRadius;
@@ -399,19 +418,51 @@
       }
     }
 
+    _pinchDistance() {
+      const pts = Array.from(this.pointers.values());
+      if (pts.length < 2) return 0;
+      return Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+    }
+
     _bindEvents() {
       const c = this.canvas;
       c.addEventListener('pointerdown', (e) => {
-        this.isDragging = true;
-        this.dragDist = 0;
-        this.lastPx = e.clientX;
-        this.lastPy = e.clientY;
-        this.velTheta = 0;
-        this.velPhi = 0;
+        if (this.pointers.size >= 2) return;
+        this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
         try { c.setPointerCapture(e.pointerId); } catch (_) {}
+
+        if (this.pointers.size === 1) {
+          this.isDragging = true;
+          this.wasPinching = false;
+          this.dragDist = 0;
+          this.lastPx = e.clientX;
+          this.lastPy = e.clientY;
+          this.velTheta = 0;
+          this.velPhi = 0;
+        } else if (this.pointers.size === 2) {
+          this.isDragging = false;
+          this.wasPinching = true;
+          this.velTheta = 0;
+          this.velPhi = 0;
+          this.pinchStartDist = Math.max(12, this._pinchDistance());
+          this.pinchStartRadius = this.targetRadius;
+        }
       });
 
       c.addEventListener('pointermove', (e) => {
+        if (!this.pointers.has(e.pointerId)) return;
+        this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (this.pointers.size === 2) {
+          const dist = this._pinchDistance();
+          if (dist > 10 && this.pinchStartDist > 0) {
+            this._userZoomed = true;
+            const nextRadius = this.pinchStartRadius * (this.pinchStartDist / dist);
+            this.targetRadius = Math.max(this.minRadius, Math.min(this.maxRadius, nextRadius));
+          }
+          return;
+        }
+
         if (!this.isDragging) return;
         const dx = e.clientX - this.lastPx;
         const dy = e.clientY - this.lastPy;
@@ -425,21 +476,50 @@
         this.velPhi = -dy * 0.0028;
       });
 
-      const end = () => {
-        if (!this.isDragging) return;
+      const end = (e) => {
+        if (!this.pointers.has(e.pointerId)) return;
+        this.pointers.delete(e.pointerId);
+
+        if (this.pointers.size === 1) {
+          // Seamlessly hand orbit back to the remaining finger with zero jump
+          const remaining = this.pointers.values().next().value;
+          this.lastPx = remaining.x;
+          this.lastPy = remaining.y;
+          this.isDragging = true;
+          this.velTheta = 0;
+          this.velPhi = 0;
+          return;
+        }
+
+        const wasPinch = this.wasPinching;
         this.isDragging = false;
-        if (this.dragDist < 8) {
+        this.wasPinching = false;
+        this.pinchStartDist = 0;
+
+        if (!wasPinch && this.dragDist < 10) {
+          const now = performance.now();
+          const tapGap = now - this.lastTapTime;
+          const tapMove = Math.hypot(e.clientX - this.lastTapX, e.clientY - this.lastTapY);
+          if (e.pointerType !== 'mouse' && tapGap < 300 && tapMove < 28) {
+            this.lastTapTime = 0;
+            this.resetView();
+            return;
+          }
+          this.lastTapTime = now;
+          this.lastTapX = e.clientX;
+          this.lastTapY = e.clientY;
           this.spawnPetalBurst(36);
           if (typeof this.onInteract === 'function') this.onInteract('burst');
         }
       };
       c.addEventListener('pointerup', end);
       c.addEventListener('pointercancel', end);
+      c.addEventListener('lostpointercapture', end);
 
       c.addEventListener('wheel', (e) => {
         e.preventDefault();
         this._userZoomed = true;
-        this.targetRadius = Math.max(3.6, Math.min(10.5, this.targetRadius + Math.sign(e.deltaY) * 0.45));
+        this.targetRadius = Math.max(this.minRadius, Math.min(this.maxRadius, this.targetRadius + Math.sign(e.deltaY) * 0.5));
       }, { passive: false });
 
       c.addEventListener('dblclick', () => this.resetView());
@@ -661,11 +741,13 @@
       this.asciiMat.uniforms.uTime.value = this.time;
       this.radius += (this.targetRadius - this.radius) * Math.min(1, dt * 8);
 
-      if (!this.isDragging) {
-        this.theta += this.velTheta;
-        this.phi = Math.max(0.28, Math.min(Math.PI - 0.28, this.phi + this.velPhi));
-        this.velTheta *= 0.92;
-        this.velPhi *= 0.92;
+      if (!this.isDragging && this.pointers.size === 0) {
+        const stepScale = dt * 60;
+        const damp = Math.pow(0.92, stepScale);
+        this.theta += this.velTheta * stepScale;
+        this.phi = Math.max(0.28, Math.min(Math.PI - 0.28, this.phi + this.velPhi * stepScale));
+        this.velTheta *= damp;
+        this.velPhi *= damp;
       }
 
       this.camera.position.set(
