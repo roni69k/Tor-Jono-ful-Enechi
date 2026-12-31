@@ -197,6 +197,11 @@
 
     function setVisible(on) {
       group.visible = Boolean(on);
+      if (!group.visible) {
+        for (let i = 0; i < butterflies.length; i++) {
+          butterflies[i].trail.length = 0;
+        }
+      }
     }
 
     function update(dt, time, reducedMotion) {
@@ -230,9 +235,14 @@
         bf.leftHind.rotation.y = hindAngle;
         bf.rightHind.rotation.y = -hindAngle;
 
-        if (!reducedMotion) {
-          bf.trail.push(new THREE.Vector3(x, y, z));
-          if (bf.trail.length > 28) bf.trail.shift();
+        if (bf.tracked && !reducedMotion) {
+          if (bf.trail.length >= 28) {
+            const reused = bf.trail.shift();
+            reused.set(x, y, z);
+            bf.trail.push(reused);
+          } else {
+            bf.trail.push(new THREE.Vector3(x, y, z));
+          }
         }
       }
     }

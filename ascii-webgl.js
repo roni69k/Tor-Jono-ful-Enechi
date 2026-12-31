@@ -323,6 +323,7 @@
       this.velTheta = 0;
       this.velPhi = 0;
       this.isDragging = false;
+      this._userZoomed = false;
       this.lastPx = 0;
       this.lastPy = 0;
       this.dragDist = 0;
@@ -386,12 +387,12 @@
 
       // Comfortable full-flower framing so nothing clips top/bottom on desktop or mobile
       this.defaultRadius = w < 600 ? 8.6 : 6.9;
-      if (Math.abs(this.targetRadius - this.radius) < 0.05 && this.dragDist === 0) {
+      if (!this._userZoomed && Math.abs(this.targetRadius - this.radius) < 0.05 && this.dragDist === 0) {
         this.radius = this.defaultRadius;
         this.targetRadius = this.defaultRadius;
       }
 
-      if (this.trackerCanvas) {
+      if (this.trackerCanvas && this.trackerCtx) {
         this.trackerCanvas.width = rw;
         this.trackerCanvas.height = rh;
         this.trackerCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -437,6 +438,7 @@
 
       c.addEventListener('wheel', (e) => {
         e.preventDefault();
+        this._userZoomed = true;
         this.targetRadius = Math.max(3.6, Math.min(10.5, this.targetRadius + Math.sign(e.deltaY) * 0.45));
       }, { passive: false });
 
@@ -450,12 +452,32 @@
       this.phi = (this.activeObj && this.activeObj.defaultPhi) ? this.activeObj.defaultPhi : 1.38;
       this.velTheta = 0;
       this.velPhi = 0;
+      this._userZoomed = false;
       this.targetRadius = this.defaultRadius || 6.9;
+    }
+
+    _disposeGroup(group) {
+      const geometries = new Set();
+      const materials = new Set();
+      group.traverse((obj) => {
+        if (obj.geometry) geometries.add(obj.geometry);
+        if (obj.material) {
+          if (Array.isArray(obj.material)) {
+            obj.material.forEach((m) => materials.add(m));
+          } else {
+            materials.add(obj.material);
+          }
+        }
+      });
+      geometries.forEach((g) => g.dispose());
+      // Textures are shared via TEX_CACHE in flowers.js, so dispose materials only.
+      materials.forEach((m) => m.dispose());
     }
 
     loadScene(name) {
       if (this.activeObj) {
         this.scene.remove(this.activeObj.group);
+        this._disposeGroup(this.activeObj.group);
       }
       this.opts.scene = name;
       if (name === 'rose') this.activeObj = FF.buildSingleRoseScene();
@@ -566,7 +588,10 @@
           let started = false;
           for (let k = 0; k < bf.trail.length; k++) {
             v.copy(bf.trail[k]).project(this.camera);
-            if (v.z > 1 || v.z < -1) continue;
+            if (v.z > 1 || v.z < -1) {
+              started = false;
+              continue;
+            }
             const px = (v.x * 0.5 + 0.5) * w;
             const py = (-v.y * 0.5 + 0.5) * h;
             if (!started) { ctx.moveTo(px, py); started = true; }
@@ -688,6 +713,7 @@
     }
 
     render() {
+      if (!this.sceneRT || !this.asciiRT || !this.bloomRT1 || !this.bloomRT2) return;
       const r = this.renderer;
 
       // Pass 1: Render smooth lit 3D flowers to sceneRT
@@ -737,6 +763,17 @@
 
     exportPng() {
       this.render();
+      if (this.trackerCanvas && this.showButterflies && this.showTracker && this.canvas.width > 0 && this.canvas.height > 0) {
+        const out = document.createElement('canvas');
+        out.width = this.canvas.width;
+        out.height = this.canvas.height;
+        const ctx = out.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(this.canvas, 0, 0);
+          ctx.drawImage(this.trackerCanvas, 0, 0);
+          return out.toDataURL('image/png');
+        }
+      }
       return this.canvas.toDataURL('image/png');
     }
 
