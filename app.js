@@ -449,6 +449,7 @@
   const audioTitle = document.getElementById('audioTitle');
   const audioSub = document.getElementById('audioSub');
   const audioPlayBtn = document.getElementById('audioPlayBtn');
+  const audioNextBtn = document.getElementById('audioNextBtn');
   const audioExpandBtn = document.getElementById('audioExpandBtn');
   const audioSheet = document.getElementById('audioSheet');
   const audioSearchForm = document.getElementById('audioSearchForm');
@@ -970,6 +971,11 @@
     music.togglePlay();
   });
 
+  audioNextBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    music.playNext({ auto: false });
+  });
+
   audioExpandBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     const open = audioSheet.hidden;
@@ -993,7 +999,7 @@
 
   // Unlock blocked autoplay smoothly on the visitor's very first interaction (except play btn itself)
   function onFirstUserUnlock(e) {
-    if (audioPlayBtn.contains(e.target) || soundToggle.contains(e.target)) return;
+    if (audioPlayBtn.contains(e.target) || audioNextBtn.contains(e.target) || soundToggle.contains(e.target)) return;
     music.unlockAutoplay();
   }
   document.addEventListener('pointerdown', onFirstUserUnlock, { capture: true });

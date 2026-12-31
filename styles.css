@@ -259,7 +259,7 @@ textarea {
   display: flex;
   align-items: center;
   gap: 0.56rem;
-  width: min(calc(100% - 1.9rem), 268px);
+  width: min(calc(100% - 1.9rem), 296px);
   padding: 0.42rem 0.52rem 0.88rem 0.44rem;
   border-radius: 18px;
   background: var(--glass-bg-panel);

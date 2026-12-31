@@ -15,7 +15,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700;800&family=Noto+Sans+Bengali:wght@400;600&family=Noto+Sans+Devanagari:wght@400;600&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=21">
+  <link rel="stylesheet" href="styles.css?v=22">
 </head>
 
 <body data-palette="original">
@@ -70,8 +70,13 @@
         <div class="audio-sub" id="audioSub">tap to play</div>
       </div>
       <button type="button" class="audio-icon-btn" id="audioPlayBtn" aria-label="Play or pause music">▶</button>
+      <button type="button" class="audio-icon-btn" id="audioNextBtn" aria-label="Next song">
+        <svg viewBox="0 0 16 16" width="12" height="12" fill="currentColor" aria-hidden="true">
+          <path d="M3 2.5v11L10.5 8 3 2.5zm8 0h2v11h-2v-11z"/>
+        </svg>
+      </button>
       <button type="button" class="audio-icon-btn" id="audioExpandBtn" aria-expanded="false" aria-controls="audioSheet"
-        aria-label="Search songs and trim">⌕</button>
+        aria-label="Search songs">⌕</button>
       <div class="audio-progress" id="audioSeekBar" role="slider" tabindex="0" aria-label="Seek music progress"
         aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
         <div class="audio-progress-trim" id="audioTrimBar" hidden></div>
@@ -368,12 +373,12 @@
   </dialog>
 
   <script defer src="lib/three.min.js"></script>
-  <script defer src="flowers.js?v=21"></script>
-  <script defer src="butterflies.js?v=21"></script>
-  <script defer src="snow.js?v=21"></script>
-  <script defer src="music.js?v=21"></script>
-  <script defer src="ascii-webgl.js?v=21"></script>
-  <script defer src="app.js?v=21"></script>
+  <script defer src="flowers.js?v=22"></script>
+  <script defer src="butterflies.js?v=22"></script>
+  <script defer src="snow.js?v=22"></script>
+  <script defer src="music.js?v=22"></script>
+  <script defer src="ascii-webgl.js?v=22"></script>
+  <script defer src="app.js?v=22"></script>
 </body>
 
 </html>

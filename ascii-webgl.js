@@ -796,16 +796,29 @@
         }
       }
 
-      // Reactive hexagonal snowfall (settles on rotating petals, droops lightly, sheds when overloaded)
+      // Reactive hexagonal snowfall (settles on rotating petals, triggers head bounce/tilt & sheds when overloaded)
       let snowSag = 0;
+      let snowTiltX = 0;
+      let snowTiltZ = 0;
+      let snowShake = 0;
       if (this.snow) {
         const res = this.snow.update(dt, this.time, this.opts.reducedMotion, flowerProgress);
-        snowSag = (res && res.sagOffset) ? res.sagOffset : 0;
+        if (res) {
+          snowSag = res.sagOffset || 0;
+          snowTiltX = res.tiltX || 0;
+          snowTiltZ = res.tiltZ || 0;
+          snowShake = res.shakeOffset || 0;
+          if (this.activeObj && typeof this.activeObj.applySnowImpulse === 'function' && res.zoneStates) {
+            this.activeObj.applySnowImpulse(res.zoneStates);
+          }
+        }
       }
 
-      // Soft breathing sway + subtle snow-weight droop on the active flower
+      // Soft breathing sway + subtle snow-weight droop/tilt/shiver on the active flower
       if (this.activeObj && !this.opts.reducedMotion) {
         this.activeObj.group.position.y = (this.activeBaseY || 0) + Math.sin(this.time * 1.15) * 0.07 - snowSag;
+        this.spinPivot.rotation.x = snowTiltX;
+        this.spinPivot.rotation.z = snowTiltZ + snowShake * 0.045;
       }
 
       // Orbiting 3D glowing neon butterflies

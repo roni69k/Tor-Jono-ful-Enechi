@@ -1447,93 +1447,123 @@
 
     const smoothSine = (x) => 0.5 - 0.5 * Math.cos(Math.PI * x);
     const easeOutCubic = (x) => 1 - Math.pow(1 - x, 3);
+    const easeOutBack = (x) => {
+      const c1 = 1.55;
+      const c3 = c1 + 1;
+      return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+    };
+
+    // Per-stem snow reaction offsets (updated live by SnowFactory)
+    const stemSnowSags = stemUnits.map(() => 0);
+    const stemSnowShakes = stemUnits.map(() => 0);
+    let currentProgress = 0;
+
+    function updateStems(p) {
+      // Elastic florist gather cinch as the gold satin sash wraps (t = 0.34 -> 0.56)
+      const gatherT = clamp((p - 0.34) / 0.22, 0, 1);
+      const gatherEase = smoothSine(gatherT);
+      const squeezeBounce = Math.sin(clamp((p - 0.48) / 0.22, 0, 1) * Math.PI) * -0.055;
+
+      for (let i = 0; i < stemUnits.length; i++) {
+        const u = stemUnits[i];
+        const sSag = stemSnowSags[i] || 0;
+        const sShk = stemSnowShakes[i] || 0;
+        const stemTilt = u.splay * Math.max(0, 1 - gatherEase + squeezeBounce) + sSag * 0.65;
+        if (u.splay > 0 || sSag !== 0) {
+          u.pivot.quaternion.setFromAxisAngle(u.axis, stemTilt);
+        }
+        const flowerT = clamp((p - u.bloomOffset * 0.62) / (1.0 - u.bloomOffset * 0.62), 0, 1);
+        const growEase = smoothSine(flowerT);
+        const bloomEase = Math.pow(easeOutCubic(flowerT), 1.15);
+        const headNod = Math.sin(flowerT * Math.PI) * 0.08 * (1 - flowerT);
+
+        u.flower.group.visible = true;
+        u.flower.group.position.lerpVectors(u.budPos, u.finalPos, growEase);
+        u.flower.group.position.y -= sSag * 0.55;
+        u.flower.group.scale.setScalar(lerp(0.36, 1.0, growEase) * u.targetScale);
+        u.flower.group.rotation.x = lerp(u.targetRotX * 0.42, u.targetRotX, bloomEase) + headNod + sSag * 0.52;
+        u.flower.group.rotation.z = Math.sin(flowerT * Math.PI * 1.3 + i) * 0.04 * (1 - flowerT) + sShk;
+        u.flower.setBloom(bloomEase);
+      }
+      return gatherEase;
+    }
 
     root.position.y = 0.08;
     return {
       group: root,
-      duration: 5.0,
+      duration: 2.8,
       defaultPhi: 1.4,
+      applySnowImpulse(zoneStates) {
+        if (!Array.isArray(zoneStates)) return;
+        for (let i = 0; i < stemUnits.length; i++) {
+          const zs = zoneStates[i];
+          stemSnowSags[i] = zs ? (zs.sag || 0) : 0;
+          stemSnowShakes[i] = zs ? (zs.shake || 0) : 0;
+        }
+        if (currentProgress >= 0.99) updateStems(1);
+      },
       setProgress(t) {
         const p = clamp(t, 0, 1);
+        currentProgress = p;
 
-        // Subtle florist turntable turn while assembling & tying (settles straight front at t = 1.0)
-        root.rotation.y = lerp(-0.32, 0, smoothSine(p));
+        // Subtle brisk florist turn-to-front arc as stems gather & tie
+        root.rotation.y = lerp(-0.28, 0, smoothSine(p));
 
-        // Gather stems inward noticeably right as the gold satin sash wraps around (t = 0.44 -> 0.66)
-        const gatherT = clamp((p - 0.44) / 0.22, 0, 1);
-        const gatherEase = smoothSine(gatherT);
+        const gatherEase = updateStems(p);
 
-        // 1) All flowers are already on their stems from frame 1 as tight small buds (0.34x -> 1.0x),
-        //    growing & blooming continuously all the way past the ribbon tie to full bloom at t = 1.0!
-        for (let i = 0; i < stemUnits.length; i++) {
-          const u = stemUnits[i];
-          if (u.splay > 0) {
-            u.pivot.quaternion.setFromAxisAngle(u.axis, u.splay * (1 - gatherEase));
-          }
-          const flowerT = clamp((p - u.bloomOffset) / (1.0 - u.bloomOffset), 0, 1);
-          const growEase = smoothSine(flowerT);
-          const bloomEase = Math.pow(smoothSine(flowerT), 1.4);
-
-          u.flower.group.visible = true;
-          u.flower.group.position.lerpVectors(u.budPos, u.finalPos, growEase);
-          u.flower.group.scale.setScalar(lerp(0.36, 1.0, growEase) * u.targetScale);
-          u.flower.group.rotation.x = lerp(u.targetRotX * 0.45, u.targetRotX, bloomEase);
-          u.flower.setBloom(bloomEase);
-        }
-
-        // 2) Emerald collar leaves sprout from the stem cluster & fan open alongside the flowers (t = 0.12 -> 0.68)
+        // 2) Emerald collar leaves spring open from the stem cluster alongside the flowers (t = 0.08 -> 0.58)
         leavesGroup.scale.set(lerp(1.18, 1.0, gatherEase), 1.0, lerp(1.18, 1.0, gatherEase));
         for (let i = 0; i < collarLeaves.length; i++) {
           const lf = collarLeaves[i];
-          const lt = clamp((p - lf.delay) / 0.46, 0, 1);
+          const lt = clamp((p - lf.delay * 0.72) / 0.44, 0, 1);
           if (lt <= 0.015) {
             lf.obj.visible = false;
           } else {
-            const le = smoothSine(lt);
-            const r = lerp(0.14, 0.36, le);
+            const le = easeOutBack(lt);
+            const r = lerp(0.14, 0.36, clamp(le, 0, 1.08));
             lf.obj.visible = true;
-            lf.obj.position.set(Math.cos(lf.angle) * r, lerp(-0.34, -0.18, le) - WAIST_Y, Math.sin(lf.angle) * r);
-            lf.obj.scale.setScalar(lerp(0.06, lf.targetScale, le));
+            lf.obj.position.set(Math.cos(lf.angle) * r, lerp(-0.34, -0.18, clamp(le, 0, 1.05)) - WAIST_Y, Math.sin(lf.angle) * r);
+            lf.obj.scale.setScalar(lerp(0.06, lf.targetScale, Math.max(0.06, le)));
             lf.obj.rotation.x = lerp(-0.85, 0.32, le);
           }
         }
 
-        // 3) Before full bloom (~50-68% open), the flat gold sash wraps around from back to front & cinches tight!
-        const sashT = clamp((p - 0.44) / 0.2, 0, 1);
-        const sashEase = smoothSine(sashT);
-        const cinch = lerp(1.38, 1.0, sashEase);
+        // 3) Flat gold satin sash sweeps rapidly around waist & cinches snugly (t = 0.34 -> 0.54)
+        const sashT = clamp((p - 0.34) / 0.2, 0, 1);
+        const sashEase = easeOutCubic(sashT);
+        const cinch = lerp(1.36, 1.0, sashEase) - Math.sin(sashT * Math.PI) * 0.03;
         ribbonGroup.scale.set(cinch, 1.0, cinch);
         for (let i = 0; i < sashParts.length; i++) sashParts[i].setGrow(sashEase);
 
-        // 4) Central folded satin knot tightens across the front (t = 0.60 -> 0.68)
-        const knotT = clamp((p - 0.6) / 0.08, 0, 1);
+        // 4) Central folded satin knot pinches tight across the front (t = 0.48 -> 0.58)
+        const knotT = clamp((p - 0.48) / 0.1, 0, 1);
         if (knotT <= 0.005) {
           knot.visible = false;
         } else {
           knot.visible = true;
-          const ke = easeOutCubic(knotT);
+          const ke = easeOutBack(knotT);
           knot.scale.set(lerp(0.1, 1.05, ke), lerp(0.1, 1.32, ke), lerp(0.1, 0.72, ke));
         }
 
-        // 5) Flat teardrop bow loops puff & pull gracefully outward from the knot (zero cut-off tube worms!)
-        const loopT = clamp((p - 0.65) / 0.16, 0, 1);
+        // 5) Flat teardrop bow loops spring outward with subtle satin bounce (t = 0.54 -> 0.72)
+        const loopT = clamp((p - 0.54) / 0.18, 0, 1);
         if (loopT <= 0.005) {
           for (let i = 0; i < bowLoops.length; i++) bowLoops[i].mesh.visible = false;
         } else {
-          const le = easeOutCubic(loopT);
+          const le = easeOutBack(loopT);
           for (let i = 0; i < bowLoops.length; i++) {
             const bl = bowLoops[i];
             bl.mesh.visible = true;
-            bl.mesh.scale.set(lerp(0.05, 1.0, le), lerp(0.2, 1.0, le), lerp(0.2, 1.0, le));
-            bl.mesh.rotation.y = bl.side * lerp(-0.55, 0.0, le);
-            bl.mesh.rotation.z = bl.side * lerp(-0.28, 0.0, le);
+            bl.mesh.scale.set(lerp(0.05, 1.0, Math.max(0.05, le)), lerp(0.2, 1.0, le), lerp(0.2, 1.0, le));
+            bl.mesh.rotation.y = bl.side * lerp(-0.58, 0.0, clamp(le, 0, 1.1));
+            bl.mesh.rotation.z = bl.side * lerp(-0.3, 0.0, clamp(le, 0, 1.1));
           }
         }
 
-        // 6) Swallowtail satin tails unfurl smoothly downward with a soft sway settle (t = 0.71 -> 0.87)
-        const tailT = clamp((p - 0.71) / 0.16, 0, 1);
-        const tailEase = smoothSine(tailT);
-        const sway = Math.sin(tailT * Math.PI) * 0.12;
+        // 6) Swallowtail satin tails cascade down with damped pendulum sway (t = 0.60 -> 0.86)
+        const tailT = clamp((p - 0.6) / 0.26, 0, 1);
+        const tailEase = easeOutCubic(tailT);
+        const sway = Math.sin(tailT * Math.PI * 2.4) * Math.exp(-tailT * 2.6) * 0.16;
         for (let i = 0; i < ribbonTails.length; i++) {
           const rt = ribbonTails[i];
           rt.tail.setGrow(tailEase);

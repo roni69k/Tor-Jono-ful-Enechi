@@ -219,7 +219,7 @@
       // Hidden HTML5 audio element for JioSaavn, Audius, and PixelBeats proxy streams
       this.audio = document.createElement('audio');
       this.audio.preload = 'none';
-      this.audio.loop = true;
+      this.audio.loop = false;
       this.audio.playsInline = true;
       this.audio.style.display = 'none';
       document.body.appendChild(this.audio);
@@ -256,6 +256,12 @@
       this._fallbackTried = false;
       this._ytAltTried = false;
       this._ytErrorCode = null;
+      this.upNext = [];
+      this.lastSearchResults = [];
+      this.playedKeys = new Set();
+      this.playedTitles = new Set();
+      this._queueSeedKey = '';
+      this._advancing = false;
 
       this.audio.volume = this.volume;
       this._bindAudioEvents();
@@ -323,10 +329,12 @@
       });
 
       this.audio.addEventListener('ended', () => {
-        if (this.trimStart != null) {
-          this.audio.currentTime = this.trimStart;
+        if (this.trimStart != null || this.trimEnd != null) {
+          this.audio.currentTime = this.trimStart || 0;
           this.audio.play().catch(() => {});
+          return;
         }
+        this.playNext({ auto: true });
       });
 
       this.audio.addEventListener('error', () => {
@@ -529,11 +537,15 @@
                   this.playing = false;
                   this._emit();
                 } else if (ev.data === YT.PlayerState.ENDED) {
-                  const st = this.trimStart || 0;
-                  try {
-                    this.ytPlayer.seekTo(st, true);
-                    this.ytPlayer.playVideo();
-                  } catch (_) {}
+                  if (this.trimStart != null || this.trimEnd != null) {
+                    const st = this.trimStart || 0;
+                    try {
+                      this.ytPlayer.seekTo(st, true);
+                      this.ytPlayer.playVideo();
+                    } catch (_) {}
+                    return;
+                  }
+                  this.playNext({ auto: true });
                 }
               },
               onError: (ev) => {
@@ -862,7 +874,9 @@
           merged.push(item);
         }
       }
-      return merged.slice(0, 14);
+      const finalList = merged.slice(0, 14);
+      if (platform !== '__radio__') this.lastSearchResults = finalList;
+      return finalList;
     }
 
     /* ---- Lookup & Play Track ---- */
@@ -922,6 +936,7 @@
       const track = Object.assign({}, inputTrack);
       track.art = normalizePoster(track);
       this.track = track;
+      this._markPlayed(track);
       this.trimStart = Number.isFinite(options.start) && options.start >= 0 ? options.start : null;
       this.trimEnd = Number.isFinite(options.end) && options.end > (this.trimStart || 0) ? options.end : null;
       this.currentTime = this.trimStart || 0;
@@ -938,6 +953,11 @@
 
       await this._hydrateTrackMetadata(track);
       this._emit();
+
+      // Quietly pre-build YouTube-style Up Next queue in background for seamless autoplay
+      if (!options.isFallback && this.trimStart == null && this.trimEnd == null) {
+        this._prefetchUpNext(track);
+      }
 
       const cacheKey = `${track.src}:${track.id}`;
 
@@ -1046,6 +1066,100 @@
           this.statusText = 'tap to play';
           this._emit();
         });
+      }
+    }
+
+    _normTitle(title) {
+      return String(title || '')
+        .toLowerCase()
+        .replace(/\s*[\(\[|].*$/, '')
+        .replace(/[^a-z0-9\s]/g, '')
+        .trim();
+    }
+
+    _markPlayed(track) {
+      if (!track || track.src === 'ambient') return;
+      this.playedKeys.add(`${track.src}:${track.id}`);
+      const nt = this._normTitle(track.title);
+      if (nt) this.playedTitles.add(nt);
+    }
+
+    _canQueue(item) {
+      if (!item || !item.id || item.src === 'ambient') return false;
+      if (this.playedKeys.has(`${item.src}:${item.id}`)) return false;
+      const nt = this._normTitle(item.title);
+      if (nt && this.playedTitles.has(nt)) return false;
+      return true;
+    }
+
+    _pushQueueCandidates(list) {
+      if (!Array.isArray(list)) return;
+      const seenQ = new Set(this.upNext.map((t) => `${t.src}:${t.id}`));
+      const seenT = new Set(this.upNext.map((t) => this._normTitle(t.title)).filter(Boolean));
+      for (let i = 0; i < list.length; i++) {
+        const it = list[i];
+        if (!this._canQueue(it)) continue;
+        const k = `${it.src}:${it.id}`;
+        const nt = this._normTitle(it.title);
+        if (seenQ.has(k) || (nt && seenT.has(nt))) continue;
+        seenQ.add(k);
+        if (nt) seenT.add(nt);
+        this.upNext.push(it);
+        if (this.upNext.length >= 16) break;
+      }
+    }
+
+    async _prefetchUpNext(track) {
+      if (!track || track.src === 'ambient') return;
+      const seedKey = `${track.src}:${track.id}`;
+      this._queueSeedKey = seedKey;
+
+      // Seed immediately with unplayed tracks from the user's search
+      this._pushQueueCandidates(this.lastSearchResults);
+
+      // Fetch artist-based radio suggestions quietly in background (like YouTube autoplay)
+      const primaryArtist = String(track.artist || '')
+        .split(/[,&]|feat\.?|ft\.?/i)[0]
+        .replace(/\s*-\s*Topic$/i, '')
+        .trim();
+      const radioQuery = (primaryArtist && primaryArtist.toLowerCase() !== 'youtube' && primaryArtist.toLowerCase() !== 'audius')
+        ? `${primaryArtist} songs`
+        : `${this._normTitle(track.title)} songs`;
+      if (!radioQuery.trim()) return;
+
+      try {
+        const fresh = await this.search(radioQuery, '__radio__');
+        if (this._queueSeedKey !== seedKey) return;
+        this._pushQueueCandidates(fresh);
+      } catch (_) {}
+    }
+
+    async playNext(opts) {
+      if (this._advancing) return null;
+      this._advancing = true;
+      const auto = Boolean(opts && opts.auto);
+      try {
+        // Drop anything already played
+        while (this.upNext.length && !this._canQueue(this.upNext[0])) {
+          this.upNext.shift();
+        }
+        if (!this.upNext.length && this.track && this.track.src !== 'ambient') {
+          this.statusText = 'next...';
+          this._emit();
+          await this._prefetchUpNext(this.track);
+          while (this.upNext.length && !this._canQueue(this.upNext[0])) {
+            this.upNext.shift();
+          }
+        }
+        const next = this.upNext.shift();
+        if (next) {
+          this.playTrack(next, { auto });
+          return next;
+        }
+        // Fallback if offline / empty queue: shuffle to a soothing track
+        return this.startRandomSoothing({ auto });
+      } finally {
+        this._advancing = false;
       }
     }
 

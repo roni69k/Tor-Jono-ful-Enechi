@@ -160,7 +160,7 @@
 
   function createSnowSystem(scene) {
     const isMobile = (global.innerWidth || 1024) < 600;
-    const count = isMobile ? 110 : 165;
+    const count = isMobile ? 185 : 290;
 
     const group = new THREE.Group();
     scene.add(group);
@@ -169,22 +169,63 @@
     const texDendrite = createSnowflakeTexture(true);
     const texPlate = createSnowflakeTexture(false);
 
+    // Calm, non-noisy two-layer contrast: soft dim background dust + delicate crisp hero crystals
     const matDendrite = new THREE.MeshBasicMaterial({
       map: texDendrite,
-      color: 0xeaf7ff,
+      color: 0xe6f6ff,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.82,
       depthWrite: false,
       side: THREE.DoubleSide
     });
     const matPlate = new THREE.MeshBasicMaterial({
       map: texPlate,
-      color: 0xd4f0ff,
+      color: 0xb5dfff,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.52,
       depthWrite: false,
       side: THREE.DoubleSide
     });
+
+    // Pooled powdery snow impact puffs emitted when flakes land on or drop off flowers
+    const puffGeo = new THREE.PlaneGeometry(0.065, 0.065);
+    const puffMat = new THREE.MeshBasicMaterial({
+      map: texPlate,
+      color: 0xeaf8ff,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    const puffs = [];
+    for (let i = 0; i < 28; i++) {
+      const pm = new THREE.Mesh(puffGeo, puffMat);
+      pm.visible = false;
+      group.add(pm);
+      puffs.push({ mesh: pm, active: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, maxLife: 0.5 });
+    }
+    let puffCursor = 0;
+
+    function spawnPuff(x, y, z, n, speed) {
+      for (let k = 0; k < n; k++) {
+        const pf = puffs[puffCursor];
+        puffCursor = (puffCursor + 1) % puffs.length;
+        const a = Math.random() * Math.PI * 2;
+        const spd = (speed || 0.55) * (0.45 + Math.random() * 0.75);
+        pf.active = true;
+        pf.x = x;
+        pf.y = y;
+        pf.z = z;
+        pf.vx = Math.cos(a) * spd;
+        pf.vy = 0.25 + Math.random() * 0.45;
+        pf.vz = Math.sin(a) * spd;
+        pf.maxLife = 0.35 + Math.random() * 0.25;
+        pf.life = pf.maxLife;
+        pf.mesh.position.set(x, y, z);
+        pf.mesh.scale.setScalar(1.0);
+        pf.mesh.visible = visible;
+      }
+    }
 
     const flakes = [];
     const _worldPos = new THREE.Vector3();
@@ -199,6 +240,11 @@
     let visible = true;
     let shakeCooldown = 0;
     let shedEvents = 0;
+    let impactEvents = 0;
+    let tiltX = 0;
+    let tiltVelX = 0;
+    let tiltZ = 0;
+    let tiltVelZ = 0;
     let halfW = isMobile ? 3.8 : 7.8;
     let halfH = isMobile ? 6.2 : 4.4;
 
@@ -220,21 +266,21 @@
       f.x = (Math.random() - 0.5) * halfW * 2.0;
       f.y = f.prevY;
       f.z = (Math.random() - 0.5) * 6.2;
-      f.vx = (Math.random() - 0.5) * 0.16;
-      f.vy = -(isHeroCrystal ? (0.42 + Math.random() * 0.30) : (0.50 + Math.random() * 0.38));
-      f.vz = (Math.random() - 0.5) * 0.10;
-      f.spinZ = (Math.random() - 0.5) * (isHeroCrystal ? 0.9 : 1.4);
-      f.spinX = (Math.random() - 0.5) * 0.7;
+      f.vx = (Math.random() - 0.5) * 0.12;
+      f.vy = -(isHeroCrystal ? (0.40 + Math.random() * 0.25) : (0.30 + Math.random() * 0.22));
+      f.vz = (Math.random() - 0.5) * 0.08;
+      f.spinZ = (Math.random() - 0.5) * (isHeroCrystal ? 0.68 : 1.0);
+      f.spinX = (Math.random() - 0.5) * 0.5;
       f.rotX = Math.random() * Math.PI * 2;
       f.rotY = Math.random() * Math.PI * 2;
       f.rotZ = Math.random() * Math.PI * 2;
       f.swayPhase = Math.random() * Math.PI * 2;
-      f.swayFreq = 0.65 + Math.random() * 0.75;
-      f.swayAmp = 0.12 + Math.random() * 0.20;
-      // Very small delicate snowflakes matching macro crystal silhouette
+      f.swayFreq = 0.55 + Math.random() * 0.55;
+      f.swayAmp = 0.08 + Math.random() * 0.14;
+      // Very small delicate snowflakes — quiet soft dust + crisp mini 6-fold crystals
       f.baseScale = isHeroCrystal
-        ? (0.14 + Math.random() * 0.06)
-        : (0.065 + Math.random() * 0.045);
+        ? (0.13 + Math.random() * 0.055)
+        : (0.055 + Math.random() * 0.04);
       f.mesh.position.set(f.x, f.y, f.z);
       f.mesh.scale.setScalar(f.baseScale);
       f.mesh.rotation.set(Math.sin(f.rotX) * 0.22, Math.sin(f.rotY) * 0.24, f.rotZ);
@@ -242,8 +288,8 @@
     }
 
     for (let i = 0; i < count; i++) {
-      // ~38% detailed stellar dendrite crystals matching the uploaded image, ~62% smaller hex plates
-      const isDetailed = i % 5 < 2;
+      // ~28% crisp 6-fold hero crystals, ~72% calm delicate soft background flakes (high density, low noise)
+      const isDetailed = i % 7 < 2;
       const mesh = new THREE.Mesh(geo, isDetailed ? matDendrite : matPlate);
       group.add(mesh);
       const f = {
@@ -277,14 +323,18 @@
         y: z.y || 0,
         z: z.z || 0,
         radius: z.radius || 0.72,
-        capacity: z.capacity || 8,
+        capacity: z.capacity || 6,
         count: 0,
         sag: 0,
         sagVel: 0,
+        shake: 0,
+        shakeVel: 0,
         worldX: 0,
         worldY: 0,
         worldZ: 0
       }));
+      tiltX = 0; tiltVelX = 0;
+      tiltZ = 0; tiltVelZ = 0;
     }
 
     function shedZone(idx, impulseScale) {
@@ -293,7 +343,12 @@
       const imp = impulseScale || 1.0;
       z.count = 0;
       shedEvents++;
-      z.sagVel -= 1.35 * imp; // gentle upward bounce spring as weight drops off!
+      // Snappy spring rebound + lateral shiver shake as the flower drops its snow load
+      z.sagVel -= 1.85 * imp;
+      z.shakeVel += (Math.random() > 0.5 ? 1 : -1) * 3.8 * imp;
+      tiltVelZ += (z.x > 0 ? 1 : -1) * 0.45 * imp;
+      tiltVelX += (z.z > 0 ? -1 : 1) * 0.35 * imp;
+      spawnPuff(z.worldX, z.worldY + 0.14, z.worldZ, 6, 0.85 * imp);
       for (let i = 0; i < flakes.length; i++) {
         const f = flakes[i];
         if (f.state !== 'settled' || f.zoneIdx !== idx) continue;
@@ -330,19 +385,21 @@
     }
 
     function update(dt, time, reducedMotion, flowerProgress) {
-      if (!visible) return { sagOffset: 0 };
+      if (!visible) return { sagOffset: 0, tiltX: 0, tiltZ: 0, shakeOffset: 0, zoneStates: null };
       if (shakeCooldown > 0) shakeCooldown -= dt;
 
       if (reducedMotion) {
-        // Keep a few gentle floating crystals visible in reduced-motion mode
-        return { sagOffset: 0 };
+        return { sagOffset: 0, tiltX: 0, tiltZ: 0, shakeOffset: 0, zoneStates: null };
       }
 
       const canCatch = Boolean(flowerRoot && (flowerProgress === undefined || flowerProgress > 0.42));
       if (flowerRoot) flowerRoot.updateMatrixWorld();
 
-      // Update world positions of all flower snow-catch zones + spring-damper droop
+      // Update world positions of all flower snow-catch zones + spring-damper droop & shiver
       let totalSag = 0;
+      let totalShake = 0;
+      let targetTiltX = 0;
+      let targetTiltZ = 0;
       for (let i = 0; i < zones.length; i++) {
         const z = zones[i];
         if (flowerRoot) {
@@ -353,13 +410,46 @@
           z.worldZ = _zoneWorld.z;
         }
         const loadRatio = z.capacity > 0 ? (z.count / z.capacity) : 0;
-        const targetSag = loadRatio * 0.14;
-        const force = (targetSag - z.sag) * 18.0 - z.sagVel * 4.2;
-        z.sagVel += force * dt;
+        const targetSag = loadRatio * 0.16;
+        const sagForce = (targetSag - z.sag) * 24.0 - z.sagVel * 4.8;
+        z.sagVel += sagForce * dt;
         z.sag += z.sagVel * dt;
+
+        const shkForce = -z.shake * 56.0 - z.shakeVel * 5.8;
+        z.shakeVel += shkForce * dt;
+        z.shake += z.shakeVel * dt;
+
         totalSag += z.sag;
+        totalShake += z.shake;
+        targetTiltZ -= z.x * loadRatio * 0.045;
+        targetTiltX += z.z * loadRatio * 0.045;
       }
       const avgSag = zones.length > 0 ? totalSag / zones.length : 0;
+      const avgShake = zones.length > 0 ? totalShake / zones.length : 0;
+
+      tiltVelX += ((targetTiltX - tiltX) * 18.0 - tiltVelX * 4.6) * dt;
+      tiltX += tiltVelX * dt;
+      tiltVelZ += ((targetTiltZ - tiltZ) * 18.0 - tiltVelZ * 4.6) * dt;
+      tiltZ += tiltVelZ * dt;
+
+      // Update powdery impact sparkles
+      for (let i = 0; i < puffs.length; i++) {
+        const pf = puffs[i];
+        if (!pf.active) continue;
+        pf.life -= dt;
+        if (pf.life <= 0) {
+          pf.active = false;
+          pf.mesh.visible = false;
+          continue;
+        }
+        pf.vy -= 1.8 * dt;
+        pf.x += pf.vx * dt;
+        pf.y += pf.vy * dt;
+        pf.z += pf.vz * dt;
+        pf.mesh.position.set(pf.x, pf.y, pf.z);
+        const s = (pf.life / pf.maxLife) * 1.15;
+        pf.mesh.scale.setScalar(Math.max(0.05, s));
+      }
 
       // Update every snowflake
       for (let i = 0; i < flakes.length; i++) {
@@ -432,7 +522,15 @@
               f.lRotY = (Math.random() - 0.5) * 0.6;
               f.lRotZ = Math.random() * Math.PI * 2;
               z.count++;
+              impactEvents++;
               landed = true;
+
+              // Visible flower catch reaction: crisp micro-nod, directional tilt, and powdery ice puff!
+              z.sagVel += 0.42;
+              z.shakeVel += (f.x >= z.worldX ? 1 : -1) * 0.65;
+              tiltVelZ -= (f.x - z.worldX) * 0.08;
+              tiltVelX += (f.z - z.worldZ) * 0.08;
+              spawnPuff(f.x, capY + 0.02, f.z, 2, 0.42);
 
               // Too much snow accumulated above this flower? Drop it automatically!
               if (z.count >= z.capacity) {
@@ -451,7 +549,13 @@
         }
       }
 
-      return { sagOffset: avgSag };
+      return {
+        sagOffset: avgSag,
+        tiltX,
+        tiltZ,
+        shakeOffset: avgShake,
+        zoneStates: zones
+      };
     }
 
     function getStats() {
@@ -461,7 +565,7 @@
         if (flakes[i].state === 'settled') settled++;
         else if (flakes[i].state === 'drop') dropping++;
       }
-      return { total: flakes.length, settled, dropping, shedEvents, zones: zones.length };
+      return { total: flakes.length, settled, dropping, shedEvents, impactEvents, zones: zones.length };
     }
 
     return {
