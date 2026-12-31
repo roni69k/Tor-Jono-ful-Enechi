@@ -1,11 +1,13 @@
 # Tor jonno ful enechi
 
+**[Live Demo → tor-jono-ful-enechi.vercel.app](https://tor-jono-ful-enechi.vercel.app/)**
+
 A full-screen **Three.js 3D glowing neon flowers** experience piped live through a **custom GLSL ASCII post-processing shader + dual-pass Gaussian neon bloom**, framed with a minimal **transparent liquid glass** interface. Runs 100% offline from [index.html](index.html) (`lib/three.min.js` bundled locally).
 
 ## Flowers (Pure 3D Geometry — Zero Images)
 
 - **`bouquet`** — 9-blossom 3D dome bouquet (hero rose, 4 surrounding roses, 4 sakura blossoms, 9 curved stems, 10 leaf collar, gold satin ribbon bow & tails) with a **multi-stage `assemble` animation**.
-- **`rose`** — single articulated 28-petal velvet rose with calyx, curved stem, serrated leaves, and **hinged petal-by-petal `bloom` animation**.
+- **`rose`** — single articulated 34-petal velvet rose with urn-shaped rose hip, calyx, thorns, 3-leaflet serrated sprigs, and **hinged petal-by-petal `bloom` animation**.
 - **`sakura`** — hovering 3D spray of 9 five-petal notched cherry blossoms with golden-tipped stamens (flowers only, no tree).
 - **`lotus`** — 3-tier sacred water lotus with golden seed pod and glowing emerald ripple rings.
 - **`lily`** — trio of recurved Stargazer lilies with crimson freckles, stripe gradients, and golden anthers.
