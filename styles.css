@@ -400,10 +400,95 @@ input[type="range"]::-moz-range-thumb {
 /* Note Dialog */
 .glass-dialog {
   width: min(calc(100% - 2rem), 460px);
+  max-height: calc(100dvh - 1.5rem);
   padding: 0;
   border: 0;
+  border-radius: 26px;
   background: transparent;
   color: var(--text-primary);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.glass-dialog::-webkit-scrollbar {
+  display: none;
+}
+
+.share-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0.72rem;
+}
+
+.share-panel .dialog-head {
+  margin-bottom: 0;
+}
+
+.share-panel .dialog-actions {
+  margin-top: 0.18rem;
+}
+
+.share-flower-box,
+.share-picker,
+.share-palette-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.36rem;
+}
+
+.share-selected-row[hidden],
+.share-picker[hidden],
+.glass-chip[hidden] {
+  display: none;
+}
+
+.share-selected-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 14px;
+  border: 1px solid var(--neon-active-border);
+  background: var(--neon-active-bg);
+}
+
+.share-selected-row strong {
+  color: var(--neon-hot);
+  font-weight: 600;
+}
+
+.share-label {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.share-fields {
+  gap: 0.52rem;
+}
+
+.field-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.55rem;
+}
+
+.share-url-input {
+  font-size: 0.72rem;
+  color: var(--neon-secondary);
+  cursor: text;
+}
+
+#openNoteBtn.has-unread::after {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 0.34rem;
+  border-radius: 999px;
+  background: var(--neon-primary);
+  box-shadow: 0 0 8px var(--neon-primary);
+  vertical-align: middle;
 }
 
 .glass-dialog::backdrop {

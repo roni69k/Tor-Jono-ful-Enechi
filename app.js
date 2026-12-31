@@ -5,6 +5,7 @@
   'use strict';
 
   const VALID_SCENES = ['bouquet', 'rose', 'sakura', 'lotus', 'lily', 'tulip', 'sunflower', 'shiuli'];
+  const VALID_PALETTES = ['original', 'rose', 'cyan', 'sunset', 'prism'];
 
   const DEFAULTS = {
     herName: 'you',
@@ -73,6 +74,7 @@
     return t || fallback;
   }
 
+  let hasSharedNote = false;
   function loadHash() {
     const raw = window.location.hash.replace(/^#/, '');
     if (!raw || !raw.includes('=')) return;
@@ -81,22 +83,26 @@
       if (p.has('for')) state.herName = clean(p.get('for'), 32, DEFAULTS.herName);
       if (p.has('from')) state.fromName = clean(p.get('from'), 32, DEFAULTS.fromName);
       if (p.has('bangla')) state.bangla = clean(p.get('bangla'), 60, DEFAULTS.bangla);
-      if (p.has('note')) state.note = clean(p.get('note'), 420, DEFAULTS.note);
+      if (p.has('note')) {
+        state.note = clean(p.get('note'), 420, DEFAULTS.note);
+        hasSharedNote = state.note !== DEFAULTS.note;
+      }
       const sc = p.get('scene');
       if (sc && VALID_SCENES.includes(sc)) state.scene = sc;
       const pl = p.get('palette');
-      if (pl && ['original', 'rose', 'cyan', 'sunset', 'prism'].includes(pl)) state.palette = pl;
+      if (pl && VALID_PALETTES.includes(pl)) state.palette = pl;
     } catch (_) {}
   }
 
-  function buildShareUrl() {
+  function buildShareUrl(overrides) {
+    const src = Object.assign({}, state, overrides || {});
     const p = new URLSearchParams();
-    if (state.herName !== DEFAULTS.herName) p.set('for', state.herName);
-    if (state.fromName !== DEFAULTS.fromName) p.set('from', state.fromName);
-    if (state.bangla !== DEFAULTS.bangla) p.set('bangla', state.bangla);
-    if (state.note !== DEFAULTS.note) p.set('note', state.note);
-    if (state.scene !== DEFAULTS.scene) p.set('scene', state.scene);
-    if (state.palette !== DEFAULTS.palette) p.set('palette', state.palette);
+    if (src.herName !== DEFAULTS.herName) p.set('for', src.herName);
+    if (src.fromName !== DEFAULTS.fromName) p.set('from', src.fromName);
+    if (src.bangla !== DEFAULTS.bangla) p.set('bangla', src.bangla);
+    if (src.note !== DEFAULTS.note) p.set('note', src.note);
+    if (src.scene !== DEFAULTS.scene) p.set('scene', src.scene);
+    if (src.palette !== DEFAULTS.palette) p.set('palette', src.palette);
     const qs = p.toString();
     const base = window.location.href.split('#')[0];
     return qs ? `${base}#${qs}` : base;
@@ -311,7 +317,11 @@
     noteStatus.textContent = '';
   }
 
-  document.getElementById('openNoteBtn').addEventListener('click', () => {
+  const openNoteBtn = document.getElementById('openNoteBtn');
+  if (hasSharedNote) openNoteBtn.classList.add('has-unread');
+
+  openNoteBtn.addEventListener('click', () => {
+    openNoteBtn.classList.remove('has-unread');
     showReadView();
     if (typeof noteDialog.showModal === 'function') noteDialog.showModal();
     else noteDialog.setAttribute('open', '');
@@ -355,9 +365,197 @@
     noteStatus.textContent = ok ? 'copied share link' : 'could not copy link';
   });
 
+  /* ---- Share Flower & Custom Message Dialog ---- */
+  const shareDialog = document.getElementById('shareDialog');
+  const shareSelectedRow = document.getElementById('shareSelectedRow');
+  const shareSelectedLabel = document.getElementById('shareSelectedLabel');
+  const changeShareFlowerBtn = document.getElementById('changeShareFlowerBtn');
+  const shareFlowerPicker = document.getElementById('shareFlowerPicker');
+  const sharePickerPrompt = document.getElementById('sharePickerPrompt');
+  const shareHerName = document.getElementById('shareHerName');
+  const shareFromName = document.getElementById('shareFromName');
+  const shareBangla = document.getElementById('shareBangla');
+  const shareNote = document.getElementById('shareNote');
+  const shareUrlOutput = document.getElementById('shareUrlOutput');
+  const shareCopyBtn = document.getElementById('shareCopyBtn');
+  const shareNativeBtn = document.getElementById('shareNativeBtn');
+  const sharePreviewBtn = document.getElementById('sharePreviewBtn');
+  const shareStatus = document.getElementById('shareStatus');
+
+  const shareDraft = {
+    scene: state.scene,
+    palette: state.palette
+  };
+
+  if (typeof navigator.share === 'function') {
+    shareNativeBtn.hidden = false;
+  }
+
+  function readShareDraftOverrides() {
+    return {
+      scene: shareDraft.scene,
+      palette: shareDraft.palette,
+      herName: clean(shareHerName.value, 32, DEFAULTS.herName),
+      fromName: clean(shareFromName.value, 32, DEFAULTS.fromName),
+      bangla: clean(shareBangla.value, 60, DEFAULTS.bangla),
+      note: clean(shareNote.value, 420, DEFAULTS.note)
+    };
+  }
+
+  function syncShareUi() {
+    document.querySelectorAll('[data-share-scene]').forEach((b) => {
+      const on = b.getAttribute('data-share-scene') === shareDraft.scene;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    document.querySelectorAll('[data-share-palette]').forEach((b) => {
+      const on = b.getAttribute('data-share-palette') === shareDraft.palette;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    shareSelectedLabel.textContent = shareDraft.scene;
+    shareUrlOutput.value = buildShareUrl(readShareDraftOverrides());
+  }
+
+  document.getElementById('openShareBtn').addEventListener('click', () => {
+    shareDraft.scene = state.scene;
+    shareDraft.palette = state.palette;
+    shareHerName.value = state.herName === DEFAULTS.herName ? '' : state.herName;
+    shareFromName.value = state.fromName === DEFAULTS.fromName ? '' : state.fromName;
+    shareBangla.value = state.bangla;
+    shareNote.value = state.note === DEFAULTS.note ? '' : state.note;
+    shareStatus.textContent = '';
+
+    // From bouquet: ask which flower or bouquet to send; from any other flower: pre-select the showing flower
+    const fromBouquet = state.scene === 'bouquet';
+    shareSelectedRow.hidden = fromBouquet;
+    shareFlowerPicker.hidden = !fromBouquet;
+    sharePickerPrompt.textContent = fromBouquet
+      ? 'choose a flower or bouquet to send'
+      : 'switch flower';
+    changeShareFlowerBtn.setAttribute('aria-expanded', String(fromBouquet));
+    changeShareFlowerBtn.textContent = 'change';
+
+    syncShareUi();
+    if (typeof shareDialog.showModal === 'function') shareDialog.showModal();
+    else shareDialog.setAttribute('open', '');
+  });
+
+  document.getElementById('closeShareBtn').addEventListener('click', () => {
+    if (typeof shareDialog.close === 'function') shareDialog.close();
+    else shareDialog.removeAttribute('open');
+  });
+
+  shareDialog.addEventListener('click', (e) => {
+    if (e.target === shareDialog && typeof shareDialog.close === 'function') shareDialog.close();
+  });
+
+  changeShareFlowerBtn.addEventListener('click', () => {
+    const open = shareFlowerPicker.hidden;
+    shareFlowerPicker.hidden = !open;
+    changeShareFlowerBtn.setAttribute('aria-expanded', String(open));
+    changeShareFlowerBtn.textContent = open ? 'done' : 'change';
+  });
+
+  document.querySelectorAll('[data-share-scene]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const sc = b.getAttribute('data-share-scene');
+      if (!VALID_SCENES.includes(sc)) return;
+      shareDraft.scene = sc;
+      shareStatus.textContent = '';
+      syncShareUi();
+      playChime(2, 0.04);
+    });
+  });
+
+  document.querySelectorAll('[data-share-palette]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const pl = b.getAttribute('data-share-palette');
+      if (!VALID_PALETTES.includes(pl)) return;
+      shareDraft.palette = pl;
+      shareStatus.textContent = '';
+      syncShareUi();
+      playChime(4, 0.04);
+    });
+  });
+
+  [shareHerName, shareFromName, shareBangla, shareNote].forEach((el) => {
+    el.addEventListener('input', () => {
+      shareUrlOutput.value = buildShareUrl(readShareDraftOverrides());
+    });
+  });
+
+  shareUrlOutput.addEventListener('click', () => shareUrlOutput.select());
+
+  shareCopyBtn.addEventListener('click', async () => {
+    const url = buildShareUrl(readShareDraftOverrides());
+    shareUrlOutput.value = url;
+    const ok = await copyText(url);
+    shareStatus.textContent = ok ? `copied ${shareDraft.scene} link — ready to send` : 'select and copy the link above';
+    if (ok) playChord();
+  });
+
+  shareNativeBtn.addEventListener('click', async () => {
+    const draft = readShareDraftOverrides();
+    const url = buildShareUrl(draft);
+    const label = draft.scene === 'bouquet' ? 'a flower bouquet' : `a ${draft.scene}`;
+    try {
+      await navigator.share({
+        title: 'Tor jonno ful enechi',
+        text: `For ${draft.herName} — I brought you ${label}.`,
+        url
+      });
+      shareStatus.textContent = 'shared';
+    } catch (_) {
+      shareStatus.textContent = 'share canceled';
+    }
+  });
+
+  sharePreviewBtn.addEventListener('click', () => {
+    const draft = readShareDraftOverrides();
+    state.herName = draft.herName;
+    state.fromName = draft.fromName;
+    state.bangla = draft.bangla;
+    state.note = draft.note;
+    if (draft.palette !== state.palette) setPalette(draft.palette);
+    if (draft.scene !== state.scene) setScene(draft.scene);
+    else syncText();
+    try { window.history.replaceState(null, '', buildShareUrl()); } catch (_) {}
+    if (typeof shareDialog.close === 'function') shareDialog.close();
+    else shareDialog.removeAttribute('open');
+    app.spawnPetalBurst(42);
+    playChord();
+  });
+
   reducedQuery.addEventListener('change', (ev) => {
     isReducedMotion = ev.matches;
     app.setReducedMotion(isReducedMotion);
+  });
+
+  window.addEventListener('hashchange', () => {
+    hasSharedNote = false;
+    state.herName = DEFAULTS.herName;
+    state.fromName = DEFAULTS.fromName;
+    state.bangla = DEFAULTS.bangla;
+    state.note = DEFAULTS.note;
+    loadHash();
+    openNoteBtn.classList.toggle('has-unread', hasSharedNote);
+    document.body.setAttribute('data-palette', state.palette);
+    app.setPalette(state.palette);
+    document.querySelectorAll('[data-palette-btn]').forEach((b) => {
+      const on = b.getAttribute('data-palette-btn') === state.palette;
+      b.classList.toggle('is-active', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+    if (VALID_SCENES.includes(state.scene)) {
+      app.loadScene(state.scene);
+      document.querySelectorAll('[data-scene]').forEach((b) => {
+        const on = b.getAttribute('data-scene') === state.scene;
+        b.classList.toggle('is-active', on);
+        b.setAttribute('aria-pressed', String(on));
+      });
+    }
+    syncText();
   });
 
   document.body.setAttribute('data-palette', state.palette);

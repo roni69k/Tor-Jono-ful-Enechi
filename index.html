@@ -15,7 +15,7 @@
   <link
     href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700;800&family=Noto+Sans+Bengali:wght@400;600&display=swap"
     rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=6">
+  <link rel="stylesheet" href="styles.css?v=8">
 </head>
 
 <body data-palette="original">
@@ -44,8 +44,10 @@
         <p class="title-sub" id="heroBangla" lang="bn">তোর জন্য ফুল এনেছি</p>
       </div>
 
-      <div class="liquid-glass top-capsule" role="toolbar" aria-label="Note, sound, and visual options">
+      <div class="liquid-glass top-capsule" role="toolbar" aria-label="Note, share, sound, and visual options">
         <button type="button" class="glass-btn" id="openNoteBtn" aria-haspopup="dialog">note</button>
+        <span class="glass-sep" aria-hidden="true"></span>
+        <button type="button" class="glass-btn" id="openShareBtn" aria-haspopup="dialog">share</button>
         <span class="glass-sep" aria-hidden="true"></span>
         <button type="button" class="glass-btn" id="soundToggle" aria-pressed="false"
           aria-label="Toggle music box chimes">
@@ -176,11 +178,86 @@
     </div>
   </dialog>
 
+  <!-- Liquid Glass Share Flower & Custom Message Dialog -->
+  <dialog class="glass-dialog" id="shareDialog" aria-labelledby="shareTitle">
+    <div class="liquid-glass dialog-panel share-panel">
+      <div class="dialog-head">
+        <h2 class="dialog-title" id="shareTitle">send flowers</h2>
+        <button type="button" class="glass-chip" id="closeShareBtn" aria-label="Close share">close</button>
+      </div>
+
+      <div class="share-flower-box">
+        <div class="share-selected-row" id="shareSelectedRow" hidden>
+          <span class="share-label">sending <strong id="shareSelectedLabel">rose</strong></span>
+          <button type="button" class="glass-chip" id="changeShareFlowerBtn" aria-expanded="false">change</button>
+        </div>
+
+        <div class="share-picker" id="shareFlowerPicker">
+          <span class="share-label" id="sharePickerPrompt">choose a flower or bouquet to send</span>
+          <div class="chip-row" role="group" aria-label="Choose flower to share">
+            <button type="button" class="glass-chip is-active" data-share-scene="bouquet" aria-pressed="true">bouquet</button>
+            <button type="button" class="glass-chip" data-share-scene="rose" aria-pressed="false">rose</button>
+            <button type="button" class="glass-chip" data-share-scene="sakura" aria-pressed="false">sakura</button>
+            <button type="button" class="glass-chip" data-share-scene="lotus" aria-pressed="false">lotus</button>
+            <button type="button" class="glass-chip" data-share-scene="lily" aria-pressed="false">lily</button>
+            <button type="button" class="glass-chip" data-share-scene="tulip" aria-pressed="false">tulip</button>
+            <button type="button" class="glass-chip" data-share-scene="sunflower" aria-pressed="false">sunflower</button>
+            <button type="button" class="glass-chip" data-share-scene="shiuli" aria-pressed="false">shiuli</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="share-palette-row">
+        <span class="share-label">glow color</span>
+        <div class="chip-row" role="group" aria-label="Share glow color">
+          <button type="button" class="glass-chip is-active" data-share-palette="original" aria-pressed="true"><span class="dot dot--original" aria-hidden="true"></span>true</button>
+          <button type="button" class="glass-chip" data-share-palette="rose" aria-pressed="false"><span class="dot dot--rose" aria-hidden="true"></span>rose</button>
+          <button type="button" class="glass-chip" data-share-palette="cyan" aria-pressed="false"><span class="dot dot--cyan" aria-hidden="true"></span>ice</button>
+          <button type="button" class="glass-chip" data-share-palette="sunset" aria-pressed="false"><span class="dot dot--sunset" aria-hidden="true"></span>coral</button>
+          <button type="button" class="glass-chip" data-share-palette="prism" aria-pressed="false"><span class="dot dot--prism" aria-hidden="true"></span>prism</button>
+        </div>
+      </div>
+
+      <div class="field-stack share-fields">
+        <div class="field-pair">
+          <label class="field">
+            <span>her name</span>
+            <input type="text" id="shareHerName" class="glass-input" maxlength="32" placeholder="you">
+          </label>
+          <label class="field">
+            <span>your name</span>
+            <input type="text" id="shareFromName" class="glass-input" maxlength="32" placeholder="always yours">
+          </label>
+        </div>
+        <label class="field">
+          <span>subtitle</span>
+          <input type="text" id="shareBangla" class="glass-input" maxlength="60" placeholder="তোর জন্য ফুল এনেছি">
+        </label>
+        <label class="field">
+          <span>custom message</span>
+          <textarea id="shareNote" class="glass-input glass-textarea" rows="3" maxlength="420"
+            placeholder="Write your custom message for her..."></textarea>
+        </label>
+        <label class="field">
+          <span>share link</span>
+          <input type="text" id="shareUrlOutput" class="glass-input share-url-input" readonly aria-label="Generated share link">
+        </label>
+      </div>
+
+      <div class="dialog-actions">
+        <button type="button" class="glass-chip is-active" id="shareCopyBtn">copy link</button>
+        <button type="button" class="glass-chip" id="shareNativeBtn" hidden>send via...</button>
+        <button type="button" class="glass-chip" id="sharePreviewBtn">preview</button>
+      </div>
+      <p class="glass-status" id="shareStatus" aria-live="polite"></p>
+    </div>
+  </dialog>
+
   <script defer src="lib/three.min.js"></script>
-  <script defer src="flowers.js?v=6"></script>
-  <script defer src="butterflies.js?v=6"></script>
-  <script defer src="ascii-webgl.js?v=6"></script>
-  <script defer src="app.js?v=6"></script>
+  <script defer src="flowers.js?v=8"></script>
+  <script defer src="butterflies.js?v=8"></script>
+  <script defer src="ascii-webgl.js?v=8"></script>
+  <script defer src="app.js?v=8"></script>
 </body>
 
 </html>
