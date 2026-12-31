@@ -95,17 +95,13 @@
       mid: 0xff289a,
       edge: 0xff82d6,
       tip: 0xffe6f7,
-      emissive: 0xb80e6c,
-      hudColor: 'rgba(255, 110, 198, 0.85)',
-      boxColor: 'rgba(255, 68, 128, 0.72)'
+      emissive: 0xb80e6c
     },
     cyan: {
       mid: 0x00bfff,
       edge: 0x4df9ff,
       tip: 0xe6ffff,
-      emissive: 0x0668b8,
-      hudColor: 'rgba(104, 240, 255, 0.85)',
-      boxColor: 'rgba(255, 78, 108, 0.72)'
+      emissive: 0x0668b8
     }
   };
 
@@ -168,9 +164,7 @@
       speed: opts.speed,
       flapSpeed: opts.flapSpeed,
       phase: opts.phase,
-      dir: opts.dir || 1,
-      tracked: Boolean(opts.tracked),
-      trail: [] // world positions for sparkling stardust & dashed HUD curve
+      dir: opts.dir || 1
     };
   }
 
@@ -178,13 +172,13 @@
     const group = new THREE.Group();
     const specs = [
       // Hero pair (scaled down ~35% so they feel delicate and accentuate the flowers!)
-      { theme: 'cyan', scale: 0.36, radiusX: 2.35, radiusZ: 2.15, baseY: 0.85, ampY: 0.46, speed: 0.44, flapSpeed: 9.4, phase: 0.4, dir: 1, tracked: true },
-      { theme: 'magenta', scale: 0.34, radiusX: 2.45, radiusZ: 2.25, baseY: 0.35, ampY: 0.52, speed: 0.38, flapSpeed: 8.6, phase: 3.3, dir: -1, tracked: true },
+      { theme: 'cyan', scale: 0.36, radiusX: 2.35, radiusZ: 2.15, baseY: 0.85, ampY: 0.46, speed: 0.44, flapSpeed: 9.4, phase: 0.4, dir: 1 },
+      { theme: 'magenta', scale: 0.34, radiusX: 2.45, radiusZ: 2.25, baseY: 0.35, ampY: 0.52, speed: 0.38, flapSpeed: 8.6, phase: 3.3, dir: -1 },
       // Supporting delicate orbiters around the flowers
-      { theme: 'magenta', scale: 0.26, radiusX: 2.85, radiusZ: 2.5, baseY: 1.48, ampY: 0.36, speed: 0.5, flapSpeed: 10.8, phase: 1.7, dir: 1, tracked: false },
-      { theme: 'cyan', scale: 0.28, radiusX: 2.75, radiusZ: 2.55, baseY: -0.45, ampY: 0.4, speed: 0.42, flapSpeed: 10.0, phase: 4.8, dir: -1, tracked: false },
-      { theme: 'cyan', scale: 0.23, radiusX: 3.1, radiusZ: 2.8, baseY: 1.05, ampY: 0.48, speed: 0.58, flapSpeed: 11.6, phase: 2.4, dir: -1, tracked: false },
-      { theme: 'magenta', scale: 0.24, radiusX: 2.95, radiusZ: 2.65, baseY: -0.1, ampY: 0.44, speed: 0.46, flapSpeed: 10.2, phase: 5.5, dir: 1, tracked: false }
+      { theme: 'magenta', scale: 0.26, radiusX: 2.85, radiusZ: 2.5, baseY: 1.48, ampY: 0.36, speed: 0.5, flapSpeed: 10.8, phase: 1.7, dir: 1 },
+      { theme: 'cyan', scale: 0.28, radiusX: 2.75, radiusZ: 2.55, baseY: -0.45, ampY: 0.4, speed: 0.42, flapSpeed: 10.0, phase: 4.8, dir: -1 },
+      { theme: 'cyan', scale: 0.23, radiusX: 3.1, radiusZ: 2.8, baseY: 1.05, ampY: 0.48, speed: 0.58, flapSpeed: 11.6, phase: 2.4, dir: -1 },
+      { theme: 'magenta', scale: 0.24, radiusX: 2.95, radiusZ: 2.65, baseY: -0.1, ampY: 0.44, speed: 0.46, flapSpeed: 10.2, phase: 5.5, dir: 1 }
     ];
 
     const butterflies = specs.map((sp) => {
@@ -197,11 +191,6 @@
 
     function setVisible(on) {
       group.visible = Boolean(on);
-      if (!group.visible) {
-        for (let i = 0; i < butterflies.length; i++) {
-          butterflies[i].trail.length = 0;
-        }
-      }
     }
 
     function update(dt, time, reducedMotion) {
@@ -234,16 +223,6 @@
         bf.rightFore.rotation.y = -foreAngle;
         bf.leftHind.rotation.y = hindAngle;
         bf.rightHind.rotation.y = -hindAngle;
-
-        if (bf.tracked && !reducedMotion) {
-          if (bf.trail.length >= 28) {
-            const reused = bf.trail.shift();
-            reused.set(x, y, z);
-            bf.trail.push(reused);
-          } else {
-            bf.trail.push(new THREE.Vector3(x, y, z));
-          }
-        }
       }
     }
 

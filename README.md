@@ -11,7 +11,7 @@ A full-screen **Three.js 3D glowing neon flowers** experience piped live through
 - **`sakura`** — hovering 3D spray of 9 five-petal notched cherry blossoms with golden-tipped stamens (flowers only, no tree).
 - **`lotus`** — 3-tier sacred water lotus with golden seed pod and glowing emerald ripple rings.
 - **`lily`** — trio of recurved Stargazer lilies with crimson freckles, stripe gradients, and golden anthers.
-- **Neon butterflies** — 6 articulated 3D cyan-blue & hot-magenta butterflies with sweeping pointed wings, white-hot cores, elastic flapping, and clean dashed tracking frames (`butterflies` and `tracker` toggles in `tune`).
+- **Neon butterflies** — 6 articulated 3D cyan-blue & hot-magenta butterflies with sweeping pointed wings, white-hot cores, and elastic flapping (`butterflies` toggle in `tune`).
 
 ## Controls
 

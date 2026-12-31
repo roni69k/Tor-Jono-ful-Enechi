@@ -1,26 +1,27 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="Tor jonno ful enechi — Three.js 3D glowing neon flowers rendered through a live GLSL ASCII shader.">
+  <meta name="description"
+    content="Tor jonno ful enechi — Three.js 3D glowing neon flowers rendered through a live GLSL ASCII shader.">
   <meta name="theme-color" content="#040208">
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23040208'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='monospace' font-size='18' fill='%23ff5aa5'%3E*%3C/text%3E%3C/svg%3E">
+  <link rel="icon" type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23040208'/%3E%3Ctext x='16' y='22' text-anchor='middle' font-family='monospace' font-size='18' fill='%23ff5aa5'%3E*%3C/text%3E%3C/svg%3E">
   <title>Tor jonno ful enechi</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700;800&family=Noto+Sans+Bengali:wght@400;600&display=swap" rel="stylesheet">
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700;800&family=Noto+Sans+Bengali:wght@400;600&display=swap"
+    rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
 </head>
+
 <body data-palette="original">
   <main class="stage">
-    <canvas
-      id="glCanvas"
-      class="gl-canvas"
-      role="img"
-      aria-label="Interactive Three.js 3D glowing neon flowers rendered in real-time ASCII. Drag 360 degrees to orbit, scroll to zoom, click to scatter petals."
-    ></canvas>
-    <canvas id="trackerCanvas" class="tracker-canvas" aria-hidden="true"></canvas>
+    <canvas id="glCanvas" class="gl-canvas" role="img"
+      aria-label="Interactive Three.js 3D glowing neon flowers rendered in real-time ASCII. Drag 360 degrees to orbit, scroll to zoom, click to scatter petals."></canvas>
 
     <noscript>
       <div class="noscript-card liquid-glass">
@@ -40,18 +41,19 @@
     <header class="hud-top">
       <div class="title-mark">
         <p class="title-for" id="heroFor" hidden></p>
-        <h1 class="title-main">Tor jonno ful enechi</h1>
         <p class="title-sub" id="heroBangla" lang="bn">তোর জন্য ফুল এনেছি</p>
       </div>
 
       <div class="liquid-glass top-capsule" role="toolbar" aria-label="Note, sound, and visual options">
         <button type="button" class="glass-btn" id="openNoteBtn" aria-haspopup="dialog">note</button>
         <span class="glass-sep" aria-hidden="true"></span>
-        <button type="button" class="glass-btn" id="soundToggle" aria-pressed="false" aria-label="Toggle music box chimes">
+        <button type="button" class="glass-btn" id="soundToggle" aria-pressed="false"
+          aria-label="Toggle music box chimes">
           <span id="soundLabel">sound</span>
         </button>
         <span class="glass-sep" aria-hidden="true"></span>
-        <button type="button" class="glass-btn" id="tuneToggle" aria-expanded="false" aria-controls="tuneSheet">tune</button>
+        <button type="button" class="glass-btn" id="tuneToggle" aria-expanded="false"
+          aria-controls="tuneSheet">tune</button>
       </div>
     </header>
 
@@ -60,11 +62,16 @@
       <div class="tune-row">
         <span class="tune-label">glow color</span>
         <div class="chip-row" role="group" aria-label="Color palette">
-          <button type="button" class="glass-chip is-active" data-palette-btn="original" aria-pressed="true"><span class="dot dot--original" aria-hidden="true"></span>true</button>
-          <button type="button" class="glass-chip" data-palette-btn="rose" aria-pressed="false"><span class="dot dot--rose" aria-hidden="true"></span>rose</button>
-          <button type="button" class="glass-chip" data-palette-btn="cyan" aria-pressed="false"><span class="dot dot--cyan" aria-hidden="true"></span>ice</button>
-          <button type="button" class="glass-chip" data-palette-btn="sunset" aria-pressed="false"><span class="dot dot--sunset" aria-hidden="true"></span>coral</button>
-          <button type="button" class="glass-chip" data-palette-btn="prism" aria-pressed="false"><span class="dot dot--prism" aria-hidden="true"></span>prism</button>
+          <button type="button" class="glass-chip is-active" data-palette-btn="original" aria-pressed="true"><span
+              class="dot dot--original" aria-hidden="true"></span>true</button>
+          <button type="button" class="glass-chip" data-palette-btn="rose" aria-pressed="false"><span
+              class="dot dot--rose" aria-hidden="true"></span>rose</button>
+          <button type="button" class="glass-chip" data-palette-btn="cyan" aria-pressed="false"><span
+              class="dot dot--cyan" aria-hidden="true"></span>ice</button>
+          <button type="button" class="glass-chip" data-palette-btn="sunset" aria-pressed="false"><span
+              class="dot dot--sunset" aria-hidden="true"></span>coral</button>
+          <button type="button" class="glass-chip" data-palette-btn="prism" aria-pressed="false"><span
+              class="dot dot--prism" aria-hidden="true"></span>prism</button>
         </div>
       </div>
 
@@ -92,8 +99,8 @@
       </div>
 
       <div class="tune-footer">
-        <button type="button" class="glass-chip is-active" id="butterfliesToggle" aria-pressed="true">butterflies</button>
-        <button type="button" class="glass-chip is-active" id="trackerToggle" aria-pressed="true">tracker</button>
+        <button type="button" class="glass-chip is-active" id="butterfliesToggle"
+          aria-pressed="true">butterflies</button>
         <button type="button" class="glass-chip" id="rawToggle" aria-pressed="false">raw 3d</button>
         <button type="button" class="glass-chip" id="scanToggle" aria-pressed="false">scanlines</button>
         <button type="button" class="glass-chip" id="resetViewBtn">reset</button>
@@ -126,7 +133,8 @@
       </div>
 
       <div id="noteReadView">
-        <p class="note-body" id="noteBody">Real flowers fade in a few days. So I brought you these out of light, math, and neon. Tor jonno ful enechi — whenever you want something soft that never wilts, come back here.</p>
+        <p class="note-body" id="noteBody">Real flowers fade in a few days. So I brought you these out of light, math,
+          and neon. Tor jonno ful enechi — whenever you want something soft that never wilts, come back here.</p>
         <p class="note-sign" id="noteSign">— always yours</p>
 
         <div class="dialog-actions">
@@ -153,7 +161,8 @@
           </label>
           <label class="field">
             <span>note</span>
-            <textarea id="inputNote" class="glass-input glass-textarea" rows="4" maxlength="420" placeholder="Write something sweet..."></textarea>
+            <textarea id="inputNote" class="glass-input glass-textarea" rows="4" maxlength="420"
+              placeholder="Write something sweet..."></textarea>
           </label>
         </div>
         <div class="dialog-actions">
@@ -170,5 +179,5 @@
   <script defer src="ascii-webgl.js"></script>
   <script defer src="app.js"></script>
 </body>
-</html>
 
+</html>

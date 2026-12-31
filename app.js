@@ -31,7 +31,6 @@
     charset: DEFAULTS.charset,
     glow: 0.78,
     butterflies: true,
-    tracker: true,
     scanlines: false,
     rawMode: false,
     soundOn: false
@@ -126,7 +125,6 @@
   loadHash();
 
   const app = new window.WebGLAsciiFlowers(document.getElementById('glCanvas'), {
-    trackerCanvas: document.getElementById('trackerCanvas'),
     scene: state.scene,
     palette: state.palette,
     density: state.density,
@@ -285,14 +283,6 @@
     app.setButterflies(state.butterflies);
     butterfliesToggle.classList.toggle('is-active', state.butterflies);
     butterfliesToggle.setAttribute('aria-pressed', String(state.butterflies));
-  });
-
-  const trackerToggle = document.getElementById('trackerToggle');
-  trackerToggle.addEventListener('click', () => {
-    state.tracker = !state.tracker;
-    app.setTracker(state.tracker);
-    trackerToggle.classList.toggle('is-active', state.tracker);
-    trackerToggle.setAttribute('aria-pressed', String(state.tracker));
   });
 
   const rawToggle = document.getElementById('rawToggle');

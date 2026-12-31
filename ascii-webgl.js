@@ -260,11 +260,7 @@
 
       // Orbiting 3D glowing cyan & magenta butterflies only (no extra floating objects)
       this.flock = global.ButterflyFactory ? global.ButterflyFactory.createButterflyFlock(this.scene) : null;
-      this.trackerCanvas = options && options.trackerCanvas ? options.trackerCanvas : null;
-      this.trackerCtx = this.trackerCanvas ? this.trackerCanvas.getContext('2d') : null;
       this.showButterflies = true;
-      this.showTracker = true;
-      this._projVec = new THREE.Vector3();
 
       // Click petal bursts
       this.bursts = [];
@@ -409,12 +405,6 @@
       if (!this._userZoomed && Math.abs(this.targetRadius - this.radius) < 0.05 && this.dragDist === 0) {
         this.radius = this.defaultRadius;
         this.targetRadius = this.defaultRadius;
-      }
-
-      if (this.trackerCanvas && this.trackerCtx) {
-        this.trackerCanvas.width = rw;
-        this.trackerCanvas.height = rh;
-        this.trackerCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
       }
     }
 
@@ -627,92 +617,6 @@
     setButterflies(on) {
       this.showButterflies = Boolean(on);
       if (this.flock) this.flock.setVisible(this.showButterflies);
-      if (!on && this.trackerCtx) {
-        this.trackerCtx.clearRect(0, 0, this.width, this.height);
-      }
-    }
-
-    setTracker(on) {
-      this.showTracker = Boolean(on);
-      if (!on && this.trackerCtx) {
-        this.trackerCtx.clearRect(0, 0, this.width, this.height);
-      }
-    }
-
-    _drawTrackerOverlay() {
-      const ctx = this.trackerCtx;
-      if (!ctx || !this.flock) return;
-      ctx.clearRect(0, 0, this.width, this.height);
-      if (!this.showButterflies || !this.showTracker) return;
-
-      const w = this.width;
-      const h = this.height;
-      const v = this._projVec;
-
-      ctx.save();
-      ctx.font = '500 10px "JetBrains Mono", "Cascadia Mono", Consolas, monospace';
-      ctx.textBaseline = 'bottom';
-
-      const bfs = this.flock.butterflies;
-      for (let i = 0; i < bfs.length; i++) {
-        const bf = bfs[i];
-        if (!bf.tracked) continue;
-
-        // Draw delicate curved dashed trajectory trail projected into 2D screen space
-        if (bf.trail.length > 3) {
-          ctx.save();
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.36)';
-          ctx.lineWidth = 1;
-          ctx.setLineDash([4, 5]);
-          ctx.beginPath();
-          let started = false;
-          for (let k = 0; k < bf.trail.length; k++) {
-            v.copy(bf.trail[k]).project(this.camera);
-            if (v.z > 1 || v.z < -1) {
-              started = false;
-              continue;
-            }
-            const px = (v.x * 0.5 + 0.5) * w;
-            const py = (-v.y * 0.5 + 0.5) * h;
-            if (!started) { ctx.moveTo(px, py); started = true; }
-            else ctx.lineTo(px, py);
-          }
-          ctx.stroke();
-          ctx.restore();
-        }
-
-        // Project current butterfly position
-        v.copy(bf.group.position).project(this.camera);
-        if (v.z > 1 || v.z < -1) continue;
-        const sx = (v.x * 0.5 + 0.5) * w;
-        const sy = (-v.y * 0.5 + 0.5) * h;
-        if (sx < -60 || sx > w + 60 || sy < -60 || sy > h + 60) continue;
-
-        const dist = this.camera.position.distanceTo(bf.group.position);
-        const box = Math.max(26, Math.min(58, 220 / Math.max(1.8, dist)));
-        const half = box * 0.5;
-
-        // Signature thin tracking rectangle + subtle wingtip coordinate tags
-        ctx.strokeStyle = bf.theme.boxColor;
-        ctx.lineWidth = 1;
-        ctx.strokeRect(sx - half, sy - half, box, box);
-
-        // Crisp mini white center crosshair dot
-        ctx.fillStyle = bf.theme.hudColor;
-        ctx.fillRect(sx - 1.5, sy - 1.5, 3, 3);
-
-        // Tiny delicate corner ticks
-        const tk = 6;
-        ctx.strokeStyle = bf.theme.hudColor;
-        ctx.beginPath();
-        ctx.moveTo(sx - half, sy - half + tk); ctx.lineTo(sx - half, sy - half); ctx.lineTo(sx - half + tk, sy - half);
-        ctx.moveTo(sx + half - tk, sy - half); ctx.lineTo(sx + half, sy - half); ctx.lineTo(sx + half, sy - half + tk);
-        ctx.moveTo(sx - half, sy + half - tk); ctx.lineTo(sx - half, sy + half); ctx.lineTo(sx - half + tk, sy + half);
-        ctx.moveTo(sx + half - tk, sy + half); ctx.lineTo(sx + half, sy + half); ctx.lineTo(sx + half, sy + half - tk);
-        ctx.stroke();
-      }
-
-      ctx.restore();
     }
 
     spawnPetalBurst(count) {
@@ -838,24 +742,10 @@
       this.compMat.uniforms.tBloom.value = this.bloomRT2.texture;
       r.setRenderTarget(null);
       r.render(this.quadScene, this.quadCam);
-
-      // Optional cyber-romantic tracking overlay matching reference video
-      this._drawTrackerOverlay();
     }
 
     exportPng() {
       this.render();
-      if (this.trackerCanvas && this.showButterflies && this.showTracker && this.canvas.width > 0 && this.canvas.height > 0) {
-        const out = document.createElement('canvas');
-        out.width = this.canvas.width;
-        out.height = this.canvas.height;
-        const ctx = out.getContext('2d');
-        if (ctx) {
-          ctx.drawImage(this.canvas, 0, 0);
-          ctx.drawImage(this.trackerCanvas, 0, 0);
-          return out.toDataURL('image/png');
-        }
-      }
       return this.canvas.toDataURL('image/png');
     }
 
