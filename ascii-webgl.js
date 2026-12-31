@@ -261,6 +261,11 @@
       // Orbiting 3D glowing cyan & magenta butterflies only (no extra floating objects)
       this.flock = global.ButterflyFactory ? global.ButterflyFactory.createButterflyFlock(this.scene) : null;
       this.showButterflies = true;
+      this._camRight = new THREE.Vector3();
+      this._camUp = new THREE.Vector3();
+      this._hoverWorld = new THREE.Vector3();
+      this._burstOrigin = new THREE.Vector3(0, 0.25, 0);
+      this.pointerIdleAt = 0;
 
       // Click petal bursts
       this.bursts = [];
@@ -333,8 +338,10 @@
       this.minRadius = 3.2;
       this.maxRadius = 16.0;
 
-      // Active flower scene + animation timeline
+      // Active flower scene cache + animation timeline
+      this.sceneCache = new Map();
       this.activeObj = null;
+      this.activeBaseY = 0;
       this.introTime = this.opts.reducedMotion ? 99 : 0;
       this.time = 0;
       this.lastTs = 0;
@@ -440,10 +447,27 @@
       });
 
       c.addEventListener('pointermove', (e) => {
+        if (this.flock && this.pointers.size < 2 && this.width > 0 && this.height > 0) {
+          const rect = c.getBoundingClientRect();
+          const nx = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+          const ny = -(((e.clientY - rect.top) / rect.height) * 2 - 1);
+          const halfV = Math.tan(this.camera.fov * 0.5 * Math.PI / 180) * this.radius;
+          const halfH = halfV * this.camera.aspect;
+          this.camera.updateMatrixWorld();
+          this._camRight.setFromMatrixColumn(this.camera.matrixWorld, 0);
+          this._camUp.setFromMatrixColumn(this.camera.matrixWorld, 1);
+          this._hoverWorld.set(0, 0, 0)
+            .addScaledVector(this._camRight, nx * halfH * 0.85)
+            .addScaledVector(this._camUp, ny * halfV * 0.85);
+          this.flock.setTarget(this._hoverWorld, e.pointerType === 'mouse' ? 0.92 : 0.72);
+          this.pointerIdleAt = this.time + 1.6;
+        }
+
         if (!this.pointers.has(e.pointerId)) return;
         this.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
         if (this.pointers.size === 2) {
+          if (this.flock) this.flock.clearTarget();
           const dist = this._pinchDistance();
           if (dist > 10 && this.pinchStartDist > 0) {
             this._userZoomed = true;
@@ -505,6 +529,9 @@
       c.addEventListener('pointerup', end);
       c.addEventListener('pointercancel', end);
       c.addEventListener('lostpointercapture', end);
+      c.addEventListener('pointerleave', () => {
+        if (this.flock) this.flock.clearTarget();
+      });
 
       c.addEventListener('wheel', (e) => {
         e.preventDefault();
@@ -547,19 +574,29 @@
     loadScene(name) {
       if (this.activeObj) {
         this.scene.remove(this.activeObj.group);
-        this._disposeGroup(this.activeObj.group);
       }
       this.opts.scene = name;
-      if (name === 'rose') this.activeObj = FF.buildSingleRoseScene();
-      else if (name === 'sakura') this.activeObj = FF.buildSakuraScene();
-      else if (name === 'lotus') this.activeObj = FF.buildLotusScene();
-      else if (name === 'lily') this.activeObj = FF.buildLilyScene();
-      else this.activeObj = FF.buildBouquetScene();
+      let nextObj = this.sceneCache.get(name);
+      if (!nextObj) {
+        if (name === 'rose') nextObj = FF.buildSingleRoseScene();
+        else if (name === 'sakura') nextObj = FF.buildSakuraScene();
+        else if (name === 'lotus') nextObj = FF.buildLotusScene();
+        else if (name === 'lily') nextObj = FF.buildLilyScene();
+        else if (name === 'tulip') nextObj = FF.buildTulipScene();
+        else if (name === 'sunflower') nextObj = FF.buildSunflowerScene();
+        else if (name === 'shiuli') nextObj = FF.buildShiuliScene();
+        else nextObj = FF.buildBouquetScene();
+        nextObj.baseY = nextObj.group.position.y;
+        this.sceneCache.set(name, nextObj);
+      }
 
+      this.activeObj = nextObj;
+      this.activeObj.group.position.y = nextObj.baseY;
       this.scene.add(this.activeObj.group);
-      this.activeBaseY = this.activeObj.group.position.y;
+      this.activeBaseY = nextObj.baseY;
       this.resetView();
       this.replayAnimation();
+      if (this.flock && !this.opts.reducedMotion) this.flock.flutter(0.65);
     }
 
     replayAnimation() {
@@ -567,6 +604,7 @@
       if (this.activeObj) {
         this.activeObj.setProgress(this.opts.reducedMotion ? 1 : 0);
       }
+      if (this.flock && !this.opts.reducedMotion) this.flock.flutter(0.85);
     }
 
     setPalette(pal) {
@@ -620,6 +658,9 @@
     }
 
     spawnPetalBurst(count) {
+      if (this.flock && !this.opts.reducedMotion) {
+        this.flock.scatter(this._burstOrigin, 4.6);
+      }
       const paletteHex = [0xff5aa5, 0xffa6d2, 0xffd166, 0x35f5be];
       for (let i = 0; i < count; i++) {
         const mat = new THREE.MeshBasicMaterial({ color: paletteHex[i % paletteHex.length] });
@@ -678,6 +719,10 @@
 
       // Orbiting 3D glowing neon butterflies
       if (this.flock) {
+        if (this.pointerIdleAt > 0 && this.time > this.pointerIdleAt) {
+          this.flock.clearTarget();
+          this.pointerIdleAt = 0;
+        }
         this.flock.update(dt, this.time, this.opts.reducedMotion);
       }
 

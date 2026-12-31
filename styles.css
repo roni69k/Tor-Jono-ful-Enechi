@@ -501,10 +501,17 @@ input[type="range"]::-moz-range-thumb {
   .title-main { font-size: 0.94rem; }
   .title-sub { font-size: 0.78rem; }
   .glass-btn { padding: 0.42rem 0.66rem; font-size: 0.76rem; }
-  .hud-bottom { max-width: calc(100% - 0.8rem); }
-  .dock-capsule { gap: 0.04rem; padding: 0.24rem 0.28rem; }
-  .dock-capsule .glass-btn { padding: 0.38rem 0.42rem; font-size: 0.68rem; }
-  .dock-capsule .glass-sep { margin: 0 0.06rem; }
+  .hud-bottom { width: calc(100% - 1rem); max-width: 390px; }
+  .dock-capsule {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: center;
+    border-radius: 22px;
+    gap: 0.14rem 0.16rem;
+    padding: 0.34rem 0.4rem;
+  }
+  .dock-capsule .glass-btn { padding: 0.4rem 0.56rem; font-size: 0.72rem; }
+  .dock-capsule .glass-sep { display: none; }
   #soundToggle, #soundToggle + .glass-sep { display: none; }
 }
 

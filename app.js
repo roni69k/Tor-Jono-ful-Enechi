@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const VALID_SCENES = ['bouquet', 'rose', 'sakura', 'lotus', 'lily'];
+  const VALID_SCENES = ['bouquet', 'rose', 'sakura', 'lotus', 'lily', 'tulip', 'sunflower', 'shiuli'];
 
   const DEFAULTS = {
     herName: 'you',
