@@ -234,6 +234,11 @@
     const _rootQuat = new THREE.Quaternion();
     const _localQuat = new THREE.Quaternion();
     const _euler = new THREE.Euler();
+    const _camRight = new THREE.Vector3();
+    const _camForward = new THREE.Vector3();
+    const _tmpSpawn = new THREE.Vector3();
+    const _spinQuat = new THREE.Quaternion();
+    const _zAxis = new THREE.Vector3(0, 0, 1);
 
     let zones = [];
     let flowerRoot = null;
@@ -245,46 +250,100 @@
     let tiltVelX = 0;
     let tiltZ = 0;
     let tiltVelZ = 0;
-    let halfW = isMobile ? 3.8 : 7.8;
-    let halfH = isMobile ? 6.2 : 4.4;
+    let halfW = isMobile ? 3.8 : 9.2;
+    let halfH = isMobile ? 6.2 : 5.2;
+    let activeCam = null;
 
     function setBounds(w, h) {
       if (Number.isFinite(w) && w > 1.5) halfW = w;
       if (Number.isFinite(h) && h > 1.5) halfH = h;
     }
 
-    function resetFlake(f, spreadY) {
+    function applyBillboard(mesh, cam, rotZ) {
+      if (cam) {
+        mesh.quaternion.copy(cam.quaternion);
+        _spinQuat.setFromAxisAngle(_zAxis, rotZ);
+        mesh.quaternion.multiply(_spinQuat);
+      } else {
+        mesh.rotation.set(0, 0, rotZ);
+      }
+    }
+
+    function resetFlake(f, spreadY, cam) {
       f.state = 'fall';
       f.zoneIdx = -1;
-      const topY = halfH + 0.6;
-      const botY = -halfH - 0.6;
-      f.prevY = spreadY
-        ? (botY + Math.random() * (topY - botY))
-        : (topY + Math.random() * 2.2);
       const isHeroCrystal = f.isDetailed;
-      // Uniform full-screen snowfall across the entire viewport width and depth
-      f.x = (Math.random() - 0.5) * halfW * 2.0;
-      f.y = f.prevY;
-      f.z = (Math.random() - 0.5) * 6.2;
-      f.vx = (Math.random() - 0.5) * 0.12;
-      f.vy = -(isHeroCrystal ? (0.40 + Math.random() * 0.25) : (0.30 + Math.random() * 0.22));
-      f.vz = (Math.random() - 0.5) * 0.08;
-      f.spinZ = (Math.random() - 0.5) * (isHeroCrystal ? 0.68 : 1.0);
-      f.spinX = (Math.random() - 0.5) * 0.5;
-      f.rotX = Math.random() * Math.PI * 2;
-      f.rotY = Math.random() * Math.PI * 2;
+      const refCam = cam || activeCam;
+
+      let spawnHalfW = halfW;
+      let spawnHalfH = halfH;
+      if (refCam && refCam.position) {
+        refCam.updateMatrixWorld();
+        const camDist = refCam.position.length() || 7.2;
+        const depth = (Math.random() - 0.5) * 6.0;
+        const distAtDepth = Math.max(2.6, camDist - depth);
+        const tanV = Math.tan(THREE.MathUtils.degToRad((refCam.fov || 42) * 0.5));
+        const tanH = tanV * (refCam.aspect || 1.77);
+        spawnHalfW = tanH * distAtDepth * 1.12;
+        spawnHalfH = tanV * distAtDepth * 1.22;
+
+        // Place across the ENTIRE live screen width (edge to edge on 1920x1080, ultrawide, and mobile)
+        _camRight.setFromMatrixColumn(refCam.matrixWorld, 0).setY(0);
+        if (_camRight.lengthSq() < 0.001) _camRight.set(1, 0, 0);
+        _camRight.normalize();
+        _camForward.copy(refCam.position).negate().setY(0);
+        if (_camForward.lengthSq() < 0.001) _camForward.set(0, 0, -1);
+        _camForward.normalize();
+
+        const u = (Math.random() - 0.5) * spawnHalfW * 2.0;
+        _tmpSpawn.set(0, 0, 0)
+          .addScaledVector(_camRight, u)
+          .addScaledVector(_camForward, depth);
+        f.x = _tmpSpawn.x;
+        f.z = _tmpSpawn.z;
+      } else {
+        // Fallback uniform square volume so orbiting never narrows snow into a column
+        f.x = (Math.random() - 0.5) * spawnHalfW * 2.0;
+        f.z = (Math.random() - 0.5) * spawnHalfW * 2.0;
+      }
+
+      const topY = spawnHalfH + 0.5;
+      const botY = -spawnHalfH - 0.5;
+      f.y = spreadY
+        ? (botY + Math.random() * (topY - botY))
+        : (topY + Math.random() * 1.8);
+      f.prevY = f.y;
+      f.maxYDrop = botY - 0.8;
+
+      // Fall straight downward with only a tiny whisper-gentle sway (never sideways streaking!)
+      f.vx = 0;
+      f.vy = -(isHeroCrystal ? (0.48 + Math.random() * 0.28) : (0.36 + Math.random() * 0.26));
+      f.vz = 0;
+      f.spinZ = (Math.random() - 0.5) * (isHeroCrystal ? 0.55 : 0.85);
       f.rotZ = Math.random() * Math.PI * 2;
       f.swayPhase = Math.random() * Math.PI * 2;
-      f.swayFreq = 0.55 + Math.random() * 0.55;
-      f.swayAmp = 0.08 + Math.random() * 0.14;
-      // Very small delicate snowflakes — quiet soft dust + crisp mini 6-fold crystals
-      f.baseScale = isHeroCrystal
-        ? (0.13 + Math.random() * 0.055)
-        : (0.055 + Math.random() * 0.04);
+      f.swayFreq = 0.55 + Math.random() * 0.45;
+      f.swayAmp = 0.03 + Math.random() * 0.05;
+
+      // Crisp small snowflakes (mildly scaled with distance so zoomed-out desktop keeps them visible!)
+      const distBoost = refCam && refCam.position
+        ? Math.max(0.95, Math.min(1.45, refCam.position.length() / 7.5))
+        : 1.0;
+      f.baseScale = (isHeroCrystal
+        ? (0.145 + Math.random() * 0.065)
+        : (0.07 + Math.random() * 0.04)) * distBoost;
+
       f.mesh.position.set(f.x, f.y, f.z);
       f.mesh.scale.setScalar(f.baseScale);
-      f.mesh.rotation.set(Math.sin(f.rotX) * 0.22, Math.sin(f.rotY) * 0.24, f.rotZ);
+      applyBillboard(f.mesh, refCam, f.rotZ);
       f.mesh.visible = visible;
+    }
+
+    function reseed(cam) {
+      if (cam) activeCam = cam;
+      for (let i = 0; i < flakes.length; i++) {
+        resetFlake(flakes[i], true, activeCam);
+      }
     }
 
     for (let i = 0; i < count; i++) {
@@ -384,7 +443,8 @@
       group.visible = visible;
     }
 
-    function update(dt, time, reducedMotion, flowerProgress) {
+    function update(dt, time, reducedMotion, flowerProgress, camera) {
+      if (camera) activeCam = camera;
       if (!visible) return { sagOffset: 0, tiltX: 0, tiltZ: 0, shakeOffset: 0, zoneStates: null };
       if (shakeCooldown > 0) shakeCooldown -= dt;
 
@@ -394,6 +454,24 @@
 
       const canCatch = Boolean(flowerRoot && (flowerProgress === undefined || flowerProgress > 0.42));
       if (flowerRoot) flowerRoot.updateMatrixWorld();
+
+      // Precompute live camera horizontal basis so orbiting/zooming wraps snow seamlessly edge-to-edge
+      let camDistNow = 7.2;
+      let tanVNow = 0.384;
+      let tanHNow = 0.682;
+      const hasCam = Boolean(activeCam && activeCam.position);
+      if (hasCam) {
+        activeCam.updateMatrixWorld();
+        camDistNow = activeCam.position.length() || 7.2;
+        tanVNow = Math.tan(THREE.MathUtils.degToRad((activeCam.fov || 42) * 0.5));
+        tanHNow = tanVNow * (activeCam.aspect || 1.77);
+        _camRight.setFromMatrixColumn(activeCam.matrixWorld, 0).setY(0);
+        if (_camRight.lengthSq() < 0.001) _camRight.set(1, 0, 0);
+        _camRight.normalize();
+        _camForward.copy(activeCam.position).negate().setY(0);
+        if (_camForward.lengthSq() < 0.001) _camForward.set(0, 0, -1);
+        _camForward.normalize();
+      }
 
       // Update world positions of all flower snow-catch zones + spring-damper droop & shiver
       let totalSag = 0;
@@ -474,29 +552,49 @@
         }
 
         if (f.state === 'drop') {
-          // Avalanche / shed snow accelerates downward with faster tumble spin
+          // Avalanche / shed snow accelerates downward while facing camera cleanly
           f.vy -= 3.4 * dt;
           f.x += f.vx * dt;
           f.y += f.vy * dt;
           f.z += f.vz * dt;
           f.vx *= Math.pow(0.96, dt * 60);
           f.vz *= Math.pow(0.96, dt * 60);
-          f.rotX += f.spinX * dt;
           f.rotZ += f.spinZ * dt;
           f.mesh.position.set(f.x, f.y, f.z);
-          f.mesh.rotation.set(f.rotX, f.rotY, f.rotZ);
-          if (f.y < -halfH - 0.9) resetFlake(f, false);
+          applyBillboard(f.mesh, activeCam, f.rotZ);
+          if (f.y < (f.maxYDrop || -halfH - 0.9)) resetFlake(f, false, activeCam);
           continue;
         }
 
-        // Normal falling drift with gentle sinusoidal breeze sway
+        // Straight vertical snowfall with a tiny whisper-gentle horizontal sway (never sideways!)
         f.prevY = f.y;
         const sway = Math.sin(time * f.swayFreq + f.swayPhase) * f.swayAmp;
-        f.x += (f.vx + sway) * dt;
+        f.x += sway * dt;
         f.y += f.vy * dt;
-        f.z += f.vz * dt;
-        f.rotX += f.spinX * dt;
         f.rotZ += f.spinZ * dt;
+
+        // Keep snow filling 100% of the live viewport even when orbiting 360° or zooming way out
+        if (hasCam) {
+          const depth = f.x * _camForward.x + f.z * _camForward.z;
+          const u = f.x * _camRight.x + f.z * _camRight.z;
+          const distAtDepth = Math.max(2.6, camDistNow - depth);
+          const maxU = tanHNow * distAtDepth * 1.12;
+          const maxY = tanVNow * distAtDepth * 1.24;
+          if (Math.abs(u) > maxU) {
+            const shift = (u > 0 ? -1 : 1) * maxU * 2.0;
+            f.x += _camRight.x * shift;
+            f.z += _camRight.z * shift;
+          }
+          if (Math.abs(depth) > 4.2) {
+            resetFlake(f, true, activeCam);
+            continue;
+          }
+          f.maxYDrop = -maxY - 0.6;
+          if (f.y > maxY + 2.2) {
+            resetFlake(f, true, activeCam);
+            continue;
+          }
+        }
 
         // Check collision against flower head snow zones
         let landed = false;
@@ -543,9 +641,9 @@
 
         if (!landed) {
           f.mesh.position.set(f.x, f.y, f.z);
-          // Keep falling flakes mostly facing camera with gentle 3D sway so all 6 crystal arms stay crisp in ASCII
-          f.mesh.rotation.set(Math.sin(f.rotX) * 0.22, Math.sin(f.rotY) * 0.24, f.rotZ);
-          if (f.y < -halfH - 0.9 || Math.abs(f.x) > halfW + 1.2) resetFlake(f, false);
+          // True billboard facing camera + gentle in-plane crystal spin: NEVER turns sideways into thin slits!
+          applyBillboard(f.mesh, activeCam, f.rotZ);
+          if (f.y < (f.maxYDrop || -halfH - 0.9)) resetFlake(f, false, activeCam);
         }
       }
 
@@ -571,6 +669,7 @@
     return {
       group,
       setBounds,
+      reseed,
       setZones,
       shakeAll,
       setVisible,

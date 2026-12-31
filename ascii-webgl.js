@@ -425,6 +425,16 @@
       if (this.snow && typeof this.snow.setBounds === 'function') {
         const refDist = Math.max(this.defaultRadius, this.radius);
         this.snow.setBounds(tanHalfH * refDist * 1.45, tanHalfV * refDist * 1.25);
+        this.camera.position.set(
+          this.radius * Math.sin(this.phi) * Math.sin(this.theta),
+          this.radius * Math.cos(this.phi) + 0.12,
+          this.radius * Math.sin(this.phi) * Math.cos(this.theta)
+        );
+        this.camera.lookAt(0, -0.05, 0);
+        if (!this._snowSeeded && typeof this.snow.reseed === 'function') {
+          this.snow.reseed(this.camera);
+          this._snowSeeded = true;
+        }
       }
     }
 
@@ -802,7 +812,7 @@
       let snowTiltZ = 0;
       let snowShake = 0;
       if (this.snow) {
-        const res = this.snow.update(dt, this.time, this.opts.reducedMotion, flowerProgress);
+        const res = this.snow.update(dt, this.time, this.opts.reducedMotion, flowerProgress, this.camera);
         if (res) {
           snowSag = res.sagOffset || 0;
           snowTiltX = res.tiltX || 0;
