@@ -1,6 +1,6 @@
 # Tor jonno ful enechi
 
-**[Live Demo → tor-jono-ful-enechi.vercel.app](https://tor-jono-ful-enechi.vercel.app/)**
+**[Live Demo (GitHub Pages) → roni69k.github.io/Tor-Jono-ful-Enechi](https://roni69k.github.io/Tor-Jono-ful-Enechi/)** · **[Mirror (Vercel) → tor-jono-ful-enechi.vercel.app](https://tor-jono-ful-enechi.vercel.app/)**
 
 A full-screen **Three.js 3D glowing neon flowers** experience piped live through a **custom GLSL ASCII post-processing shader + dual-pass Gaussian neon bloom**, framed with a minimal **transparent liquid glass** interface. Runs 100% offline from [index.html](index.html) (`lib/three.min.js` bundled locally).
 
