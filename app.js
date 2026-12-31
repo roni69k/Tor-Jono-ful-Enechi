@@ -464,17 +464,11 @@
   const audioSheetThumb = document.getElementById('audioSheetThumb');
   const audioCurTime = document.getElementById('audioCurTime');
   const audioDurTime = document.getElementById('audioDurTime');
-  const audioTrimOut = document.getElementById('audioTrimOut');
-  const audioTrimClear = document.getElementById('audioTrimClear');
-  const audioIgTrimEl = document.getElementById('audioIgTrim');
-  const audioIgTrimRange = document.getElementById('audioIgTrimRange');
-  const audioIgTrimLen = document.getElementById('audioIgTrimLen');
   const audioVolSlider = document.getElementById('audioVolSlider');
   const audioVolOut = document.getElementById('audioVolOut');
   const audioSheetStatus = document.getElementById('audioSheetStatus');
   let activeSeekDrag = false;
   let lastMusicSnap = null;
-  let audioTrimmer = null;
   let shareReady = false;
 
   /* ---- Reusable Instagram-style dual-bracket waveform trimmer ---- */
@@ -902,23 +896,6 @@
         audioSheetTrimBar.hidden = true;
       }
 
-      const isTrimmed = snap.trimStart != null || snap.trimEnd != null;
-      audioTrimOut.textContent = isTrimmed
-        ? `${MU.formatTime(snap.trimStart || 0)}–${snap.trimEnd != null ? MU.formatTime(snap.trimEnd) : 'end'}`
-        : 'full';
-      audioTrimClear.hidden = !isTrimmed;
-
-      if (audioTrimmer) {
-        audioTrimmer.setState({
-          trackKey: tr ? `${tr.src}:${tr.id}` : 'ambient',
-          duration: tr && tr.src !== 'ambient' ? dur : 0,
-          start: snap.trimStart,
-          end: snap.trimEnd,
-          currentTime: snap.currentTime,
-          showPlayhead: Boolean(tr && tr.src !== 'ambient' && dur > 0),
-          disabled: !tr || tr.src === 'ambient'
-        });
-      }
       if (shareReady && shareDialog.open && shareDraft.song && tr &&
           tr.src === shareDraft.song.src && String(tr.id) === String(shareDraft.song.id) && dur > 0) {
         shareDraft.song.duration = dur;
@@ -932,23 +909,6 @@
           disabled: false
         });
       }
-    }
-  });
-
-  audioTrimmer = createIgTrimmer(audioIgTrimEl, {
-    rangeEl: audioIgTrimRange,
-    lenEl: audioIgTrimLen,
-    onChange(info) {
-      audioTrimOut.textContent = info.trimmed
-        ? `${MU.formatTime(info.start || 0)}–${info.end != null ? MU.formatTime(info.end) : 'end'}`
-        : 'full';
-      audioTrimClear.hidden = !info.trimmed;
-    },
-    onCommit(info) {
-      music.setTrim(info.start, info.end, {
-        seekToStart: info.which === 'left' || info.which === 'window'
-      });
-      audioSheetStatus.textContent = '';
     }
   });
 
@@ -1054,12 +1014,6 @@
 
   document.getElementById('audioShuffleBtn').addEventListener('click', () => {
     music.startRandomSoothing({ auto: false });
-    audioSheetStatus.textContent = '';
-  });
-
-  audioTrimClear.addEventListener('click', () => {
-    if (audioTrimmer) audioTrimmer.reset();
-    music.setTrim(null, null);
     audioSheetStatus.textContent = '';
   });
 

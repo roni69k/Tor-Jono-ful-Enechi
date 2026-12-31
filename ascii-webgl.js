@@ -422,6 +422,10 @@
         this.radius = this.defaultRadius;
         this.targetRadius = this.defaultRadius;
       }
+      if (this.snow && typeof this.snow.setBounds === 'function') {
+        const refDist = Math.max(this.defaultRadius, this.radius);
+        this.snow.setBounds(tanHalfH * refDist * 1.45, tanHalfV * refDist * 1.25);
+      }
     }
 
     _pinchDistance() {
@@ -582,49 +586,49 @@
 
     _getSnowZonesForScene(name) {
       if (name === 'rose') {
-        return [{ x: 0, y: 0.36, z: 0.08, radius: 1.05, capacity: 8 }];
+        return [{ x: 0, y: 0.36, z: 0.08, radius: 1.05, capacity: 6 }];
       }
       if (name === 'lotus') {
-        return [{ x: 0, y: 0.44, z: 0, radius: 1.38, capacity: 10 }];
+        return [{ x: 0, y: 0.44, z: 0, radius: 1.38, capacity: 7 }];
       }
       if (name === 'sunflower') {
-        return [{ x: 0, y: 0.46, z: 0.08, radius: 1.18, capacity: 9 }];
+        return [{ x: 0, y: 0.46, z: 0.08, radius: 1.18, capacity: 6 }];
       }
       if (name === 'lily') {
         return [
-          { x: 0, y: 1.02, z: 0.22, radius: 0.68, capacity: 6 },
-          { x: -1.18, y: 0.40, z: 0.16, radius: 0.62, capacity: 5 },
-          { x: 1.18, y: 0.42, z: 0.14, radius: 0.62, capacity: 5 }
+          { x: 0, y: 1.02, z: 0.22, radius: 0.68, capacity: 4 },
+          { x: -1.18, y: 0.40, z: 0.16, radius: 0.62, capacity: 4 },
+          { x: 1.18, y: 0.42, z: 0.14, radius: 0.62, capacity: 4 }
         ];
       }
       if (name === 'tulip') {
         return [
-          { x: 0, y: 1.24, z: 0.16, radius: 0.56, capacity: 6 },
-          { x: -1.06, y: 0.84, z: 0.24, radius: 0.50, capacity: 5 },
-          { x: 1.06, y: 0.80, z: 0.18, radius: 0.50, capacity: 5 }
+          { x: 0, y: 1.24, z: 0.16, radius: 0.56, capacity: 4 },
+          { x: -1.06, y: 0.84, z: 0.24, radius: 0.50, capacity: 3 },
+          { x: 1.06, y: 0.80, z: 0.18, radius: 0.50, capacity: 3 }
         ];
       }
       if (name === 'sakura' || name === 'shiuli') {
         return [
-          { x: 0, y: 1.18, z: -0.34, radius: 0.58, capacity: 5 },
-          { x: -1.20, y: 0.72, z: 0.16, radius: 0.56, capacity: 5 },
-          { x: 1.20, y: 0.68, z: 0.12, radius: 0.56, capacity: 5 },
-          { x: 0, y: 0.22, z: 0.44, radius: 0.56, capacity: 5 },
-          { x: -0.74, y: 0.16, z: -0.94, radius: 0.50, capacity: 4 },
-          { x: 0.76, y: 0.18, z: -0.90, radius: 0.50, capacity: 4 }
+          { x: 0, y: 1.18, z: -0.34, radius: 0.58, capacity: 4 },
+          { x: -1.20, y: 0.72, z: 0.16, radius: 0.56, capacity: 4 },
+          { x: 1.20, y: 0.68, z: 0.12, radius: 0.56, capacity: 4 },
+          { x: 0, y: 0.22, z: 0.44, radius: 0.56, capacity: 4 },
+          { x: -0.74, y: 0.16, z: -0.94, radius: 0.50, capacity: 3 },
+          { x: 0.76, y: 0.18, z: -0.90, radius: 0.50, capacity: 3 }
         ];
       }
       // Bouquet: independent snow-catch dome on each of the 9 flowers!
       return [
-        { x: 0, y: 1.22, z: 0.18, radius: 0.74, capacity: 7 },
-        { x: -1.04, y: 0.78, z: 0.40, radius: 0.56, capacity: 5 },
-        { x: 1.04, y: 0.80, z: 0.38, radius: 0.56, capacity: 5 },
-        { x: -0.66, y: 0.76, z: -0.82, radius: 0.54, capacity: 5 },
-        { x: 0.68, y: 0.78, z: -0.80, radius: 0.54, capacity: 5 },
-        { x: -0.42, y: 0.34, z: 0.88, radius: 0.44, capacity: 4 },
-        { x: 0.44, y: 0.36, z: 0.86, radius: 0.44, capacity: 4 },
-        { x: -1.26, y: 0.30, z: -0.28, radius: 0.44, capacity: 4 },
-        { x: 1.26, y: 0.32, z: -0.26, radius: 0.44, capacity: 4 }
+        { x: 0, y: 1.22, z: 0.18, radius: 0.74, capacity: 5 },
+        { x: -1.04, y: 0.78, z: 0.40, radius: 0.56, capacity: 4 },
+        { x: 1.04, y: 0.80, z: 0.38, radius: 0.56, capacity: 4 },
+        { x: -0.66, y: 0.76, z: -0.82, radius: 0.54, capacity: 4 },
+        { x: 0.68, y: 0.78, z: -0.80, radius: 0.54, capacity: 4 },
+        { x: -0.42, y: 0.34, z: 0.88, radius: 0.44, capacity: 3 },
+        { x: 0.44, y: 0.36, z: 0.86, radius: 0.44, capacity: 3 },
+        { x: -1.26, y: 0.30, z: -0.28, radius: 0.44, capacity: 3 },
+        { x: 1.26, y: 0.32, z: -0.26, radius: 0.44, capacity: 3 }
       ];
     }
 

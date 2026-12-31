@@ -160,7 +160,7 @@
 
   function createSnowSystem(scene) {
     const isMobile = (global.innerWidth || 1024) < 600;
-    const count = isMobile ? 64 : 96;
+    const count = isMobile ? 110 : 165;
 
     const group = new THREE.Group();
     scene.add(group);
@@ -173,7 +173,7 @@
       map: texDendrite,
       color: 0xeaf7ff,
       transparent: true,
-      opacity: 0.94,
+      opacity: 0.92,
       depthWrite: false,
       side: THREE.DoubleSide
     });
@@ -181,7 +181,7 @@
       map: texPlate,
       color: 0xd4f0ff,
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.85,
       depthWrite: false,
       side: THREE.DoubleSide
     });
@@ -199,32 +199,42 @@
     let visible = true;
     let shakeCooldown = 0;
     let shedEvents = 0;
+    let halfW = isMobile ? 3.8 : 7.8;
+    let halfH = isMobile ? 6.2 : 4.4;
+
+    function setBounds(w, h) {
+      if (Number.isFinite(w) && w > 1.5) halfW = w;
+      if (Number.isFinite(h) && h > 1.5) halfH = h;
+    }
 
     function resetFlake(f, spreadY) {
       f.state = 'fall';
       f.zoneIdx = -1;
-      f.prevY = spreadY ? (Math.random() * 7.2 - 1.8) : (3.2 + Math.random() * 2.4);
+      const topY = halfH + 0.6;
+      const botY = -halfH - 0.6;
+      f.prevY = spreadY
+        ? (botY + Math.random() * (topY - botY))
+        : (topY + Math.random() * 2.2);
       const isHeroCrystal = f.isDetailed;
-      const biasTowardFlower = Math.random() < 0.72;
-      const rx = biasTowardFlower ? (Math.random() - 0.5) * 4.2 : (Math.random() - 0.5) * 7.6;
-      const rz = biasTowardFlower ? (Math.random() - 0.5) * 3.8 : (Math.random() - 0.5) * 6.4;
-      f.x = rx;
+      // Uniform full-screen snowfall across the entire viewport width and depth
+      f.x = (Math.random() - 0.5) * halfW * 2.0;
       f.y = f.prevY;
-      f.z = rz;
-      f.vx = (Math.random() - 0.5) * 0.14;
-      f.vy = -(isHeroCrystal ? (0.48 + Math.random() * 0.34) : (0.58 + Math.random() * 0.42));
-      f.vz = (Math.random() - 0.5) * 0.12;
-      f.spinZ = (Math.random() - 0.5) * (isHeroCrystal ? 0.85 : 1.3);
-      f.spinX = (Math.random() - 0.5) * 0.75;
+      f.z = (Math.random() - 0.5) * 6.2;
+      f.vx = (Math.random() - 0.5) * 0.16;
+      f.vy = -(isHeroCrystal ? (0.42 + Math.random() * 0.30) : (0.50 + Math.random() * 0.38));
+      f.vz = (Math.random() - 0.5) * 0.10;
+      f.spinZ = (Math.random() - 0.5) * (isHeroCrystal ? 0.9 : 1.4);
+      f.spinX = (Math.random() - 0.5) * 0.7;
       f.rotX = Math.random() * Math.PI * 2;
       f.rotY = Math.random() * Math.PI * 2;
       f.rotZ = Math.random() * Math.PI * 2;
       f.swayPhase = Math.random() * Math.PI * 2;
       f.swayFreq = 0.65 + Math.random() * 0.75;
-      f.swayAmp = 0.14 + Math.random() * 0.22;
+      f.swayAmp = 0.12 + Math.random() * 0.20;
+      // Very small delicate snowflakes matching macro crystal silhouette
       f.baseScale = isHeroCrystal
-        ? (0.36 + Math.random() * 0.16)   // crisp recognizable 6-fold stellar crystals in ASCII
-        : (0.14 + Math.random() * 0.10);  // delicate tiny drifting snow specks
+        ? (0.14 + Math.random() * 0.06)
+        : (0.065 + Math.random() * 0.045);
       f.mesh.position.set(f.x, f.y, f.z);
       f.mesh.scale.setScalar(f.baseScale);
       f.mesh.rotation.set(Math.sin(f.rotX) * 0.22, Math.sin(f.rotY) * 0.24, f.rotZ);
@@ -385,7 +395,7 @@
           f.rotZ += f.spinZ * dt;
           f.mesh.position.set(f.x, f.y, f.z);
           f.mesh.rotation.set(f.rotX, f.rotY, f.rotZ);
-          if (f.y < -3.6) resetFlake(f, false);
+          if (f.y < -halfH - 0.9) resetFlake(f, false);
           continue;
         }
 
@@ -437,7 +447,7 @@
           f.mesh.position.set(f.x, f.y, f.z);
           // Keep falling flakes mostly facing camera with gentle 3D sway so all 6 crystal arms stay crisp in ASCII
           f.mesh.rotation.set(Math.sin(f.rotX) * 0.22, Math.sin(f.rotY) * 0.24, f.rotZ);
-          if (f.y < -3.6 || Math.abs(f.x) > 5.4) resetFlake(f, false);
+          if (f.y < -halfH - 0.9 || Math.abs(f.x) > halfW + 1.2) resetFlake(f, false);
         }
       }
 
@@ -456,6 +466,7 @@
 
     return {
       group,
+      setBounds,
       setZones,
       shakeAll,
       setVisible,
